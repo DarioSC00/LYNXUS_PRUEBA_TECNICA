@@ -28,7 +28,7 @@ Sistema completo de gestión de proyectos y tareas con autenticación, comentari
 ## 📁 Estructura del Proyecto
 
 ```
-PruebaTecnicaLynxus/
+LYNXUS_PRUEBA_TECNICA/
 ├── BD/                          # Backend (FastAPI)
 │   ├── alembic/                # Migraciones de base de datos
 │   │   ├── versions/          # Scripts de migración
@@ -78,117 +78,132 @@ PruebaTecnicaLynxus/
 
 ## 🔧 Requisitos Previos
 
-- **Docker** 20.10+ y **Docker Compose** 2.0+
-- **Node.js** 20 LTS (solo para desarrollo local)
-- **Python** 3.11+ (solo para desarrollo local)
-- **pnpm** 8+ (solo para desarrollo local)
+- **Git**
+- Para Docker: **Docker Desktop** con Docker Compose v2.
+- Para desarrollo local: **PostgreSQL** 15, **Node.js** 20 LTS con npm y **Python** 3.11+.
+
+Los comandos de esta guía asumen Windows y PowerShell. El README está dentro de `src`; ejecuta primero `Set-Location src` desde la carpeta raíz del repositorio.
 
 ## ⚡ Inicio Rápido con Docker (Recomendado)
 
-### 1. Clonar el repositorio
+### 1. Clonar el repositorio y entrar a `src`
 
-```bash
-git clone https://github.com/DarioSC00/PruebaTecnicaLynxus.git
-cd PruebaTecnicaLynxus
+```powershell
+git clone https://github.com/DarioSC00/LYNXUS_PRUEBA_TECNICA.git
+Set-Location LYNXUS_PRUEBA_TECNICA\src
 ```
 
-### 2. Configurar variables de entorno
+### 2. Iniciar los servicios
 
-```bash
-# Backend - Copiar y editar
-cp BD/.env.example BD/.env
-
-# Frontend - Copiar y editar
-cp Front/apps/web/.env.example Front/apps/web/.env.local
+```powershell
+docker compose up --build
 ```
 
-### 3. Levantar todos los servicios
-
-```bash
-docker-compose up --build
-```
-
-Esto levantará:
+Esto inicia:
 - **PostgreSQL** en `localhost:5432`
 - **Backend API** en `http://localhost:8000`
 - **Frontend Web** en `http://localhost:3000`
+- **pgAdmin** en `http://localhost:5050` (usuario `ruben.salazar@lynxus.biz`, contraseña `admin`)
 
-### 4. Acceder a la aplicación
+Las migraciones se aplican al iniciar la API. Para crear datos de prueba, abre otra terminal en `src` y ejecuta:
+
+```powershell
+docker compose exec api python -m app.scripts.seed
+```
+
+> **Atención:** el seed elimina los usuarios, proyectos, tareas y comentarios existentes en esa base antes de cargar los ejemplos. Úsalo solo en una base de desarrollo que puedas borrar.
+
+### 3. Acceder a la aplicación
 
 - **Aplicación**: http://localhost:3000
 - **API Docs**: http://localhost:8000/docs
 - **API Redoc**: http://localhost:8000/redoc
 
-### 5. Datos de prueba (opcional)
+### 4. Datos de prueba
 
-El seed se ejecuta automáticamente. Credenciales de prueba:
+Después de ejecutar el seed, puedes iniciar sesión con:
 
 ```
-Admin:
-Email: admin@lynxus.com
-Password: admin123
-
-Usuario 1:
-Email: john.doe@lynxus.com
+Email: ruben@example.com
 Password: password123
 
-Usuario 2:
-Email: jane.smith@lynxus.com
+Email: maria@example.com
 Password: password123
 ```
 
 ## 🛠️ Desarrollo Local (Sin Docker)
 
-### Backend
+### 1. Instalar y preparar PostgreSQL
 
-```bash
-cd BD
+Instala PostgreSQL 15 para Windows y configura una contraseña para el usuario `postgres`. Desde pgAdmin o `psql`, crea una base vacía llamada `tasks_db`:
 
-# Crear entorno virtual
-python -m venv .venv
-
-# Activar entorno (Windows)
-.venv\Scripts\activate
-
-# Activar entorno (Linux/Mac)
-source .venv/bin/activate
-
-# Instalar dependencias
-pip install -r requirements.txt
-
-# Configurar .env
-cp .env.example .env
-# Editar .env con tus valores
-
-# Ejecutar migraciones
-alembic upgrade head
-
-# Poblar datos de ejemplo (opcional)
-python app/scripts/seed.py
-
-# Iniciar servidor
-uvicorn app.main:app --reload --port 8000
+```sql
+CREATE DATABASE tasks_db;
 ```
 
-### Frontend
+Si prefieres usar PowerShell y la ruta de instalación predeterminada:
 
-```bash
-cd Front/apps/web
-
-# Instalar dependencias
-# pnpm install
-# Alternativa con npm:
-# npm install
-
-# Configurar variables de entorno
-cp .env.example .env.local
-# Editar .env.local con tus valores
-
-# Iniciar servidor de desarrollo
-# pnpm dev
-# Alternativa con npm:
-# npm run dev
+```powershell
+& 'C:\Program Files\PostgreSQL\15\bin\psql.exe' -U postgres -d postgres -c "CREATE DATABASE tasks_db;"
 ```
+
+Si la base ya existe, no vuelvas a ejecutar ese comando.
+
+### 2. Configurar y ejecutar el backend
+
+Desde la carpeta raíz del repositorio:
+
+```powershell
+Set-Location src\BD
+
+# Crear entorno virtual e instalar paquetes
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# Crear el archivo de configuración local
+Copy-Item .env.example .env
+notepad .env
+```
+
+En `BD\.env`, ajusta `DATABASE_URL` con la contraseña definida al instalar PostgreSQL. Por ejemplo:
+
+```env
+DATABASE_URL=postgresql://postgres:TU_CONTRASENA@localhost:5432/tasks_db
+JWT_SECRET=usa-una-clave-local-de-al-menos-32-caracteres
+```
+
+Aplica migraciones y, opcionalmente, carga datos de prueba:
+
+```powershell
+& .\.venv\Scripts\python.exe -m alembic upgrade head
+$env:PYTHONIOENCODING = 'utf-8'
+& .\.venv\Scripts\python.exe -m app.scripts.seed
+```
+
+> **Atención:** el seed borra primero los datos existentes de usuarios, proyectos, tareas y comentarios de `tasks_db`. Ejecútalo solo cuando quieras reiniciar los datos locales.
+
+Inicia la API desde `src\BD`:
+
+```powershell
+& .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Deja esa terminal abierta.
+
+### 3. Configurar y ejecutar el frontend
+
+Abre otra terminal y ejecuta desde la raíz del repositorio:
+
+```powershell
+Set-Location src\Front\apps\web
+npm ci
+Set-Content -Path .env.local -Value 'NEXT_PUBLIC_API_URL=http://127.0.0.1:8000' -Encoding ascii
+npm run dev
+```
+
+Deja también esta terminal abierta. Abre http://localhost:3000; la documentación de la API está en http://localhost:8000/docs.
+
+Para detener los servidores locales, presiona `Ctrl+C` en cada terminal. PostgreSQL puede seguir ejecutándose como servicio de Windows.
 
 ## 🗄️ Base de Datos
 
@@ -297,79 +312,85 @@ alembic downgrade base
 
 ## 🧪 Pruebas
 
-```bash
-# Backend (próximamente)
-cd BD
-pytest
+Las dependencias de pruebas no están incluidas en `requirements.txt`. Desde `src\BD`, instálalas en el entorno virtual y ejecuta las pruebas:
 
-# Frontend (próximamente)
-cd Front/apps/web
-pnpm test
+```powershell
+& .\.venv\Scripts\python.exe -m pip install pytest httpx
+& .\.venv\Scripts\python.exe -m pytest
 ```
+
+El frontend no tiene actualmente un script de pruebas configurado en `package.json`.
 
 ## 📦 Docker Commands
 
-```bash
-# Levantar servicios
-docker-compose up
+Ejecuta estos comandos desde `src`:
+
+```powershell
+# Levantar servicios en primer plano
+docker compose up
 
 # Levantar en segundo plano
-docker-compose up -d
+docker compose up -d
 
 # Reconstruir imágenes
-docker-compose up --build
+docker compose up --build
 
 # Ver logs
-docker-compose logs -f
+docker compose logs -f
 
 # Ver logs de un servicio
-docker-compose logs -f api
+docker compose logs -f api
 
-# Parar servicios
-docker-compose down
+# Parar servicios; conserva los datos de PostgreSQL
+docker compose down
 
-# Parar y eliminar volúmenes (CUIDADO: borra datos)
-docker-compose down -v
+# Parar y eliminar volúmenes (BORRA los datos de PostgreSQL)
+docker compose down -v
 
 # Ejecutar comando en contenedor
-docker-compose exec api bash
-docker-compose exec web sh
+docker compose exec api sh
+docker compose exec web sh
 
 # Ver estado de servicios
-docker-compose ps
+docker compose ps
 ```
 
 ## 🔍 Troubleshooting
 
 ### Error: "Puerto ya en uso"
-```bash
-# Ver qué usa el puerto
+```powershell
+# Ver qué proceso usa un puerto
 netstat -ano | findstr :8000
 
-# Cambiar puerto en docker-compose.yml o .env
+# Detener ese proceso o cambiar el puerto publicado en docker-compose.yml
 ```
 
 ### Error de conexión a base de datos
-```bash
-# Verificar que PostgreSQL está corriendo
-docker-compose ps
+```powershell
+# En Docker: comprobar el estado de los servicios
+docker compose ps
 
-# Ver logs de base de datos
-docker-compose logs db
+# En Docker: revisar los logs de PostgreSQL
+docker compose logs db
 
-# Recrear volumen (CUIDADO: borra datos)
-docker-compose down -v
-docker-compose up
+# En desarrollo local: confirmar que el servicio PostgreSQL está iniciado
+Get-Service postgresql-x64-15
 ```
 
 ### Migraciones no se aplican
-```bash
-# Entrar al contenedor
-docker-compose exec api bash
+```powershell
+# Entrar al contenedor de la API
+docker compose exec api sh
 
 # Ejecutar migraciones manualmente
-alembic upgrade head
+docker compose exec api alembic upgrade head
 ```
+
+### Error CORS o el login no responde
+
+- Confirma que la API está disponible en `http://127.0.0.1:8000/` y que el frontend está usando `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000`.
+- Después de editar `.env` o `.env.local`, reinicia el servidor correspondiente.
+- Revisa los logs de la API; un error del backend durante la petición puede aparecer en el navegador como un problema CORS.
 
 ## 🚀 Despliegue
 
@@ -441,7 +462,7 @@ NEXT_PUBLIC_API_URL=https://api.tupagina.com
 
 **Dario Santacruz**
 - GitHub: [@DarioSC00](https://github.com/DarioSC00)
-- Repositorio: [PruebaTecnicaLynxus](https://github.com/DarioSC00/PruebaTecnicaLynxus)
+- Repositorio: [LYNXUS_PRUEBA_TECNICA](https://github.com/DarioSC00/LYNXUS_PRUEBA_TECNICA)
 
 ## 📄 Licencia
 

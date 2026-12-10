@@ -28,15 +28,10 @@ def login(
     user = db.query(User).filter(User.email == credentials.email).first()
     
     if not user:
-        print(f"❌ User not found: {credentials.email}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials"
         )
-    
-    print(f"✅ User found: {user.email}")
-    print(f"🔑 Password entered: {credentials.password}")
-    print(f"🔑 Password in DB: {user.password_hash}")
     
     # Verify if user is active
     if not user.is_active:
@@ -47,13 +42,10 @@ def login(
     
     # Verify password (use password_hash instead of hashed_password)
     if not verify_password(credentials.password, user.password_hash):
-        print("❌ Passwords do NOT match")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid credentials"
         )
-    
-    print("✅ Login successful")
     
     # Token expira en 60 minutos
     access_token = create_access_token(
