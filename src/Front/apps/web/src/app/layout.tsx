@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import React from "react";
 import "./globals.css";
-import ThemeProviderWrapper from '../providers/ThemeProviderWrapper';
-import ToastProvider from '../providers/ToastProvider';
+import ThemeProviderWrapper from "../providers/ThemeProviderWrapper";
+import ToastProvider from "../providers/ToastProvider";
+import { ServiceProvider } from "../core/di/ServiceProvider";
+import { AuthProvider } from "../providers/AuthProvider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -16,8 +18,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Lynxus Task Manager",
-  description: "Project and task management system",
+  title: "Lynxus Task — Collaborative Project & AI Workspace",
+  description: "Modern project, task, and team collaboration platform with built-in Lynxus AI Copilot.",
 };
 
 export default function RootLayout({
@@ -29,8 +31,12 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <ThemeProviderWrapper>
-          {children}
-          <ToastProvider />
+          <ServiceProvider>
+            <AuthProvider>
+              {children}
+              <ToastProvider />
+            </AuthProvider>
+          </ServiceProvider>
         </ThemeProviderWrapper>
       </body>
     </html>

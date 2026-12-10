@@ -1,141 +1,78 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
-  Container,
-  Paper,
-  Box,
-  Typography,
   Avatar,
+  Box,
   Chip,
   CircularProgress,
+  Container,
   Divider,
   Grid,
-  Card,
-  CardContent,
   List,
   ListItem,
   ListItemText,
-  Tabs,
+  Paper,
   Tab,
+  Tabs,
+  Typography,
 } from "@mui/material";
-import EmailIcon from "@mui/icons-material/Email";
-import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
-import FolderIcon from "@mui/icons-material/Folder";
 import AssignmentIcon from "@mui/icons-material/Assignment";
-import * as userService from "./userService/userService";
-import { useRouter } from "next/navigation";
-
-type ProjectItem = { 
-  id: number; 
-  name: string; 
-  description?: string;
-  role?: string;
-};
-
-type TaskItem = {
-  id: number;
-  title: string;
-  description?: string;
-  status: string;
-  priority: string;
-  due_date?: string | null;
-  project_id?: number;
-};
-
-interface TabPanelProps {
-  children?: React.ReactNode;
-  index: number;
-  value: number;
-}
-
-function TabPanel(props: TabPanelProps) {
-  const { children, value, index, ...other } = props;
-  return (
-    <div
-      role="tabpanel"
-      hidden={value !== index}
-      id={`profile-tabpanel-${index}`}
-      aria-labelledby={`profile-tab-${index}`}
-      {...other}
-    >
-      {value === index && <Box sx={{ py: 3 }}>{children}</Box>}
-    </div>
-  );
-}
+import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import EmailIcon from "@mui/icons-material/Email";
+import FolderIcon from "@mui/icons-material/Folder";
+import PendingActionsIcon from "@mui/icons-material/PendingActions";
+import { useServices } from "@/core/di/ServiceProvider";
+import { useAuth } from "@/providers/AuthProvider";
+import type { UserDetail } from "@/domain/types";
+import { extractErrorMessage, formatDate, getInitials } from "@/domain/formatters";
+import { PROTECTED_ROUTES } from "@/routes/appPrivateRoutes";
+import { PageHeader } from "@/shared/components/PageHeader";
+import { StatCard } from "@/shared/components/StatCard";
+import { StatusChip } from "@/shared/components/StatusChip";
+import { PriorityChip } from "@/shared/components/PriorityChip";
+import { toast } from "react-toastify";
 
 export default function ProfilePage() {
   const router = useRouter();
+  const { users: userRepo } = useServices();
+  const { user } = useAuth();
+
   const [loading, setLoading] = useState(true);
-  const [userData, setUserData] = useState<userService.UserDetail | null>(null);
-  const [projects, setProjects] = useState<ProjectItem[]>([]);
-  const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [userData, setUserData] = useState<UserDetail | null>(null);
   const [tabValue, setTabValue] = useState(0);
 
   useEffect(() => {
-    loadProfile();
-  }, []);
-
-  const loadProfile = async () => {
-    try {
-      setLoading(true);
-      // Get current user ID from localStorage
-      const userStr = localStorage.getItem("user");
-      if (!userStr) {
-        console.error("No user in localStorage");
-        setLoading(false);
-        return;
-      }
-      const user = JSON.parse(userStr);
-      const userId = user.id;
-
-      // Load user details with projects and tasks
-      const userDetail = await userService.getUser(userId);
-      console.log("User detail loaded:", userDetail);
-      setUserData(userDetail);
-      
-      // Set projects and tasks from the response
-      setProjects(userDetail.projects || []);
-      setTasks(userDetail.tasks || []);
-    } catch (error) {
-      console.error("Error loading profile:", error);
-    } finally {
+    if (!user?.id) {
       setLoading(false);
+      return;
     }
-  };
 
-  const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
-    setTabValue(newValue);
-  };
+    let active = true;
+    setLoading(true);
+    userRepo
+      .getById(user.id)
+      .then((res) => {
+        if (active) setUserData(res);
+      })
+      .catch((err) => {
+        if (active) toast.error(extractErrorMessage(err, "Could not load profile."));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "done":
-        return "success";
-      case "doing":
-        return "info";
-      default:
-        return "default";
-    }
-  };
-
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case "high":
-        return "error";
-      case "medium":
-        return "warning";
-      default:
-        return "success";
-    }
-  };
+    return () => {
+      active = false;
+    };
+  }, [user?.id, userRepo]);
 
   if (loading) {
     return (
-      <Container maxWidth="lg" sx={{ py: 4 }}>
-        <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
-          <CircularProgress />
-        </Box>
+      <Container maxWidth="lg" sx={{ py: 6, display: "flex", justifyContent: "center" }}>
+        <CircularProgress />
       </Container>
     );
   }
@@ -143,318 +80,217 @@ export default function ProfilePage() {
   if (!userData) {
     return (
       <Container maxWidth="lg" sx={{ py: 4 }}>
-        <Paper sx={{ p: 4, textAlign: "center" }}>
-          <Typography variant="h6">Could not load profile</Typography>
+        <Paper elevation={0} sx={{ p: 4, textAlign: "center", border: "1px solid #e2e8f0" }}>
+          <Typography variant="h6">Could not load profile details.</Typography>
         </Paper>
       </Container>
     );
   }
 
-  const nameParts = (userData.name || userData.email || "User").split(" ");
-  const initials =
-    nameParts.length > 1
-      ? nameParts[0][0] + nameParts[1][0]
-      : nameParts[0].substring(0, 2);
-
+  const projects = userData.projects ?? [];
+  const tasks = userData.tasks ?? [];
   const completedTasks = tasks.filter((t) => t.status === "done").length;
-  const pendingTasks = tasks.filter((t) => t.status !== "done").length;
+  const pendingTasks = tasks.length - completedTasks;
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
-      {/* Header Card */}
-      <Paper sx={{ p: 4, mb: 3 }}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 3 }}>
+      <PageHeader
+        title="My Profile"
+        subtitle="Personal account overview, owned projects, and assigned tasks"
+        breadcrumbs={[
+          { label: "Dashboard", href: PROTECTED_ROUTES.DASHBOARD },
+          { label: "My Profile" },
+        ]}
+      />
+
+      {/* Profile Header */}
+      <Paper elevation={0} sx={{ p: 3.5, mb: 3, border: "1px solid #e2e8f0" }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 3, flexWrap: "wrap" }}>
           <Avatar
             sx={{
-              width: 100,
-              height: 100,
-              background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-              fontSize: "2rem",
-              fontWeight: 600,
+              width: 84,
+              height: 84,
+              background: "linear-gradient(135deg, #6366f1 0%, #7c3aed 100%)",
+              fontSize: "1.75rem",
+              fontWeight: 700,
             }}
           >
-            {initials.toUpperCase()}
+            {getInitials(userData.name, userData.email)}
           </Avatar>
           <Box sx={{ flex: 1 }}>
-            <Typography variant="h4" sx={{ fontWeight: 600, mb: 1 }}>
-              {userData.name || "User"}
+            <Typography variant="h5" fontWeight={700} sx={{ mb: 1 }}>
+              {userData.name || "Workspace Member"}
             </Typography>
-            <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", mb: 2 }}>
-              <Chip
-                icon={<EmailIcon />}
-                label={userData.email}
-                variant="outlined"
-                size="medium"
-              />
+            <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
+              <Chip icon={<EmailIcon />} label={userData.email} variant="outlined" size="small" />
               {userData.created_at && (
                 <Chip
                   icon={<CalendarTodayIcon />}
-                  label={`Registered: ${new Date(userData.created_at).toLocaleDateString("en-US", {
-                    year: "numeric",
-                    month: "long",
-                    day: "numeric",
-                  })}`}
+                  label={`Joined ${formatDate(userData.created_at)}`}
                   variant="outlined"
-                  size="medium"
+                  size="small"
                 />
               )}
+              <Chip
+                label={userData.is_active !== false ? "Active Member" : "Inactive"}
+                color={userData.is_active !== false ? "success" : "default"}
+                size="small"
+              />
             </Box>
-            <Chip label="Admin" color="primary" size="small" />
           </Box>
         </Box>
       </Paper>
 
-      {/* Stats Cards */}
-      <Grid container spacing={3} sx={{ mb: 3 }}>
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-                <FolderIcon sx={{ fontSize: 40, color: "primary.main" }} />
-                <Box>
-                  <Typography variant="h4" sx={{ fontWeight: 600 }}>
-                    {projects.length}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Projects
-                  </Typography>
-                </Box>
-              </Box>
-            </CardContent>
-          </Card>
+      {/* Stats */}
+      <Grid container spacing={2.5} sx={{ mb: 3 }}>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <StatCard title="Projects" value={projects.length} icon={<FolderIcon />} />
         </Grid>
-
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-                <AssignmentIcon sx={{ fontSize: 40, color: "info.main" }} />
-                <Box>
-                  <Typography variant="h4" sx={{ fontWeight: 600 }}>
-                    {tasks.length}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Assigned tasks
-                  </Typography>
-                </Box>
-              </Box>
-            </CardContent>
-          </Card>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <StatCard
+            title="Assigned Tasks"
+            value={tasks.length}
+            icon={<AssignmentIcon />}
+            accentColor="#0ea5e9"
+            bgTint="rgba(14, 165, 233, 0.12)"
+          />
         </Grid>
-
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-                <AssignmentIcon sx={{ fontSize: 40, color: "success.main" }} />
-                <Box>
-                  <Typography variant="h4" sx={{ fontWeight: 600 }}>
-                    {completedTasks}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Completed
-                  </Typography>
-                </Box>
-              </Box>
-            </CardContent>
-          </Card>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <StatCard
+            title="Completed"
+            value={completedTasks}
+            icon={<CheckCircleIcon />}
+            accentColor="#10b981"
+            bgTint="rgba(16, 185, 129, 0.12)"
+          />
         </Grid>
-
-        <Grid item xs={12} sm={6} md={3}>
-          <Card>
-            <CardContent>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-                <AssignmentIcon sx={{ fontSize: 40, color: "warning.main" }} />
-                <Box>
-                  <Typography variant="h4" sx={{ fontWeight: 600 }}>
-                    {pendingTasks}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Pending
-                  </Typography>
-                </Box>
-              </Box>
-            </CardContent>
-          </Card>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <StatCard
+            title="Open Tasks"
+            value={pendingTasks}
+            icon={<PendingActionsIcon />}
+            accentColor="#f59e0b"
+            bgTint="rgba(245, 158, 11, 0.12)"
+          />
         </Grid>
       </Grid>
 
-      {/* Tabs Section */}
-      <Paper sx={{ mb: 3 }}>
+      {/* Tabs */}
+      <Paper elevation={0} sx={{ border: "1px solid #e2e8f0" }}>
         <Tabs
           value={tabValue}
-          onChange={handleTabChange}
-          sx={{
-            borderBottom: 1,
-            borderColor: "divider",
-            px: 2,
-          }}
+          onChange={(_, val) => setTabValue(val)}
+          sx={{ borderBottom: 1, borderColor: "divider", px: 2 }}
         >
-          <Tab label="Information" />
-          <Tab label="Projects" />
-          <Tab label="Tasks" />
+          <Tab label="Account Details" />
+          <Tab label={`Projects (${projects.length})`} />
+          <Tab label={`Assigned Tasks (${tasks.length})`} />
         </Tabs>
 
-        <TabPanel value={tabValue} index={0}>
-          <Box sx={{ px: 3 }}>
-            <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
-              Profile Information
-            </Typography>
-            <List>
+        {tabValue === 0 && (
+          <Box sx={{ p: 3 }}>
+            <List disablePadding>
               <ListItem>
-                <ListItemText
-                  primary="Full name"
-                  secondary={userData.name || "Not specified"}
-                />
+                <ListItemText primary="Full Name" secondary={userData.name || "Not specified"} />
+              </ListItem>
+              <Divider />
+              <ListItem>
+                <ListItemText primary="Email" secondary={userData.email} />
               </ListItem>
               <Divider />
               <ListItem>
                 <ListItemText
-                  primary="Email"
-                  secondary={userData.email}
-                />
-              </ListItem>
-              <Divider />
-              <ListItem>
-                <ListItemText
-                  primary="Registered on"
-                  secondary={
-                    userData.created_at
-                      ? new Date(userData.created_at).toLocaleString("en-US", {
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })
-                      : "Not available"
-                  }
+                  primary="Member Since"
+                  secondary={formatDate(userData.created_at, true)}
                 />
               </ListItem>
             </List>
           </Box>
-        </TabPanel>
+        )}
 
-        <TabPanel value={tabValue} index={1}>
-          <Box sx={{ px: 3 }}>
-            <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
-              My Projects ({projects.length})
-            </Typography>
+        {tabValue === 1 && (
+          <Box sx={{ p: 3 }}>
             {projects.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
-                You have no assigned projects.
+                You are not assigned to any projects yet.
               </Typography>
             ) : (
-              <List>
-                {projects.map((project) => (
-                  <React.Fragment key={project.id}>
-                    <ListItem
-                      onClick={() => router.push(`/project`)}
-                      sx={{
-                        cursor: "pointer",
-                        "&:hover": { bgcolor: "action.hover" },
-                        borderRadius: 1,
-                      }}
-                    >
-                      <ListItemText
-                        primary={
-                          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                            <FolderIcon sx={{ fontSize: 20, color: "primary.main" }} />
-                            <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                              {project.name}
-                            </Typography>
-                            {project.role && (
-                              <Chip
-                                label={project.role === "owner" ? "Owner" : "Member"}
-                                size="small"
-                                color={project.role === "owner" ? "primary" : "default"}
-                              />
-                            )}
-                          </Box>
-                        }
-                        secondary={project.description || "No description"}
-                      />
-                    </ListItem>
-                    <Divider />
-                  </React.Fragment>
+              <List disablePadding>
+                {projects.map((proj) => (
+                  <ListItem
+                    key={proj.id}
+                    onClick={() => router.push(PROTECTED_ROUTES.PROJECTS)}
+                    sx={{
+                      mb: 1,
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 2,
+                      cursor: "pointer",
+                      "&:hover": { bgcolor: "#f8fafc" },
+                    }}
+                  >
+                    <ListItemText
+                      primary={
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                          <FolderIcon fontSize="small" color="primary" />
+                          <Typography fontWeight={600}>{proj.name}</Typography>
+                          {proj.role && (
+                            <Chip
+                              label={proj.role === "owner" ? "Owner" : "Member"}
+                              size="small"
+                              color={proj.role === "owner" ? "primary" : "default"}
+                            />
+                          )}
+                        </Box>
+                      }
+                      secondary={proj.description || "No description"}
+                    />
+                  </ListItem>
                 ))}
               </List>
             )}
           </Box>
-        </TabPanel>
+        )}
 
-        <TabPanel value={tabValue} index={2}>
-          <Box sx={{ px: 3 }}>
-            <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
-              Assigned Tasks ({tasks.length})
-            </Typography>
+        {tabValue === 2 && (
+          <Box sx={{ p: 3 }}>
             {tasks.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
-                You have no assigned tasks.
+                No tasks currently assigned to you.
               </Typography>
             ) : (
-              <List>
+              <List disablePadding>
                 {tasks.map((task) => (
-                  <React.Fragment key={task.id}>
-                    <ListItem
-                      sx={{
-                        borderRadius: 1,
-                        "&:hover": { bgcolor: "action.hover" },
-                      }}
-                    >
-                      <ListItemText
-                        primary={
-                          <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.5 }}>
-                            <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                              {task.title}
-                            </Typography>
-                            <Chip
-                              label={
-                                task.status === "done"
-                                  ? "Completed"
-                                  : task.status === "doing"
-                                  ? "In progress"
-                                  : "To do"
-                              }
-                              size="small"
-                              color={getStatusColor(task.status) as "success" | "info" | "default"}
-                            />
-                            <Chip
-                              label={
-                                task.priority === "high"
-                                  ? "High"
-                                  : task.priority === "medium"
-                                  ? "Medium"
-                                  : "Low"
-                              }
-                              size="small"
-                              color={getPriorityColor(task.priority) as "error" | "warning" | "success"}
-                            />
-                          </Box>
-                        }
-                        secondary={
-                          <Box>
-                            {task.description && (
-                              <Typography variant="body2" color="text.secondary">
-                                {task.description}
-                              </Typography>
-                            )}
-                            {task.due_date && (
-                              <Typography variant="caption" color="text.secondary">
-                                Due: {new Date(task.due_date).toLocaleDateString("en-US")}
-                              </Typography>
-                            )}
-                          </Box>
-                        }
-                      />
-                    </ListItem>
-                    <Divider />
-                  </React.Fragment>
+                  <ListItem
+                    key={task.id}
+                    onClick={() => router.push(PROTECTED_ROUTES.TASKS)}
+                    sx={{
+                      mb: 1,
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 2,
+                      cursor: "pointer",
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 1.5,
+                      "&:hover": { bgcolor: "#f8fafc" },
+                    }}
+                  >
+                    <Box>
+                      <Typography fontWeight={600}>{task.title}</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {task.due_date ? `Due: ${formatDate(task.due_date)}` : "No due date"}
+                      </Typography>
+                    </Box>
+                    <Box sx={{ display: "flex", gap: 1 }}>
+                      <StatusChip status={task.status} />
+                      <PriorityChip priority={task.priority} />
+                    </Box>
+                  </ListItem>
                 ))}
               </List>
             )}
           </Box>
-        </TabPanel>
+        )}
       </Paper>
     </Container>
   );

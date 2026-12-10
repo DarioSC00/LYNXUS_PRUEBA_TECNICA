@@ -4,123 +4,207 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Drawer,
+  Avatar,
   Box,
+  Chip,
+  Divider,
+  Drawer,
   List,
   ListItem,
   ListItemButton,
   ListItemIcon,
   ListItemText,
   Typography,
-  Divider,
-  Avatar,
 } from "@mui/material";
-import PeopleIcon from "@mui/icons-material/People";
+import DashboardIcon from "@mui/icons-material/Dashboard";
 import FolderIcon from "@mui/icons-material/Folder";
+import AssignmentIcon from "@mui/icons-material/Assignment";
+import PeopleIcon from "@mui/icons-material/People";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import { SIDEBAR_NAV_ITEMS, type ProtectedNavItem } from "@/routes/appPrivateRoutes";
 
-type NavItem = { href: string; label: string; icon?: React.ReactNode };
+export const SIDEBAR_WIDTH = 256;
 
-const NAV: NavItem[] = [
-  {
-    href: "/user",
-    label: "Users",
-    icon: <PeopleIcon />,
-  },
-  {
-    href: "/project",
-    label: "Projects",
-    icon: <FolderIcon />,
-  },
-];
+interface SidebarComponentProps {
+  mobileOpen?: boolean;
+  onMobileClose?: () => void;
+}
 
-const drawerWidth = 240;
+function NavIcon({ iconKey }: { iconKey: ProtectedNavItem["iconKey"] }) {
+  switch (iconKey) {
+    case "dashboard":
+      return <DashboardIcon fontSize="small" />;
+    case "project":
+      return <FolderIcon fontSize="small" />;
+    case "task":
+      return <AssignmentIcon fontSize="small" />;
+    case "user":
+      return <PeopleIcon fontSize="small" />;
+    case "ai":
+      return <AutoAwesomeIcon fontSize="small" />;
+  }
+}
 
-export default function SidebarComponent() {
-  const pathname = usePathname();
+export default function SidebarComponent({
+  mobileOpen = false,
+  onMobileClose,
+}: SidebarComponentProps) {
+  const pathname = usePathname() || "";
 
-  return (
-    <Drawer
-      variant="permanent"
+  const drawerContent = (
+    <Box
       sx={{
-        width: drawerWidth,
-        flexShrink: 0,
-        "& .MuiDrawer-paper": {
-          width: drawerWidth,
-          boxSizing: "border-box",
-          background: "linear-gradient(180deg, #667eea 0%, #764ba2 100%)",
-          color: "white",
-          borderRight: "none",
-        },
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+        background: "linear-gradient(180deg, #1e1b4b 0%, #312e81 55%, #4c1d95 100%)",
+        color: "#ffffff",
       }}
     >
-      <Box sx={{ p: 3, display: "flex", alignItems: "center", gap: 2 }}>
+      {/* Brand */}
+      <Box sx={{ px: 2.5, py: 3, display: "flex", alignItems: "center", gap: 1.75 }}>
         <Avatar
           sx={{
-            width: 48,
-            height: 48,
-            bgcolor: "rgba(255, 255, 255, 0.2)",
-            fontWeight: 700,
-            fontSize: "1.25rem",
+            width: 42,
+            height: 42,
+            borderRadius: 2.5,
+            background: "linear-gradient(135deg, #818cf8 0%, #c084fc 100%)",
+            fontWeight: 800,
+            fontSize: "1rem",
+            boxShadow: "0 4px 14px rgba(129, 140, 248, 0.45)",
           }}
         >
-          LN
+          LX
         </Avatar>
-        <Typography variant="h6" sx={{ fontWeight: 700 }}>
-          Lynxus
-        </Typography>
+        <Box>
+          <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
+            Lynxus Task
+          </Typography>
+          <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.68)" }}>
+            Collaborative AI Suite
+          </Typography>
+        </Box>
       </Box>
 
       <Divider sx={{ borderColor: "rgba(255, 255, 255, 0.1)" }} />
 
-      <List sx={{ px: 2, py: 3 }}>
-        {NAV.map((item) => {
-          const isActive =
-            pathname === item.href ||
-            (item.href !== "/" && pathname.startsWith(item.href));
-
+      {/* Nav Items */}
+      <List sx={{ px: 1.75, py: 2.5, flex: 1 }}>
+        {SIDEBAR_NAV_ITEMS.map((item) => {
+          const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
-            <ListItem key={item.href} disablePadding sx={{ mb: 1 }}>
-              <Link
+            <ListItem key={item.href} disablePadding sx={{ mb: 0.75 }}>
+              <ListItemButton
+                component={Link}
                 href={item.href}
-                passHref
-                style={{ textDecoration: "none", width: "100%" }}
-              >
-                <ListItemButton
-                  selected={isActive}
-                  sx={{
-                    borderRadius: 2,
-                    color: "white",
-                    "&.Mui-selected": {
-                      bgcolor: "rgba(255, 255, 255, 0.2)",
-                      "&:hover": {
-                        bgcolor: "rgba(255, 255, 255, 0.25)",
-                      },
-                    },
+                onClick={onMobileClose}
+                selected={isActive}
+                sx={{
+                  borderRadius: 2.5,
+                  py: 1.15,
+                  px: 1.5,
+                  color: "rgba(255,255,255,0.85)",
+                  transition: "all 0.2s ease",
+                  "&.Mui-selected": {
+                    bgcolor: "rgba(255, 255, 255, 0.16)",
+                    color: "#ffffff",
+                    boxShadow: "inset 3px 0 0 #a5b4fc",
                     "&:hover": {
-                      bgcolor: "rgba(255, 255, 255, 0.1)",
+                      bgcolor: "rgba(255, 255, 255, 0.22)",
                     },
+                  },
+                  "&:hover": {
+                    bgcolor: "rgba(255, 255, 255, 0.08)",
+                    color: "#ffffff",
+                  },
+                }}
+              >
+                <ListItemIcon sx={{ color: "inherit", minWidth: 36 }}>
+                  <NavIcon iconKey={item.iconKey} />
+                </ListItemIcon>
+                <ListItemText
+                  primary={item.label}
+                  primaryTypographyProps={{
+                    fontSize: "0.92rem",
+                    fontWeight: isActive ? 700 : 500,
                   }}
-                >
-                  <ListItemIcon sx={{ color: "white", minWidth: 40 }}>
-                    {item.icon}
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={item.label}
-                    primaryTypographyProps={{ fontWeight: isActive ? 600 : 400 }}
+                />
+                {item.badge && (
+                  <Chip
+                    label={item.badge}
+                    size="small"
+                    sx={{
+                      height: 20,
+                      fontSize: "0.68rem",
+                      fontWeight: 700,
+                      bgcolor: "rgba(192, 132, 252, 0.28)",
+                      color: "#f3e8ff",
+                      border: "1px solid rgba(216, 180, 254, 0.4)",
+                    }}
                   />
-                </ListItemButton>
-              </Link>
+                )}
+              </ListItemButton>
             </ListItem>
           );
         })}
       </List>
 
-      <Box sx={{ mt: "auto", p: 2, textAlign: "center" }}>
-        <Divider sx={{ borderColor: "rgba(255, 255, 255, 0.1)", mb: 2 }} />
-        <Typography variant="caption" sx={{ opacity: 0.7 }}>
-          v1.0
-        </Typography>
+      {/* Footer */}
+      <Box sx={{ p: 2 }}>
+        <Box
+          sx={{
+            p: 1.75,
+            borderRadius: 2.5,
+            bgcolor: "rgba(255,255,255,0.08)",
+            border: "1px solid rgba(255,255,255,0.12)",
+          }}
+        >
+          <Typography variant="caption" fontWeight={700} display="block">
+            Lynxus Workspace v2.0
+          </Typography>
+          <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.68)" }}>
+            Clean SOLID Architecture
+          </Typography>
+        </Box>
       </Box>
-    </Drawer>
+    </Box>
+  );
+
+  return (
+    <Box component="nav" sx={{ width: { md: SIDEBAR_WIDTH }, flexShrink: { md: 0 } }}>
+      {/* Mobile Drawer */}
+      <Drawer
+        variant="temporary"
+        open={mobileOpen}
+        onClose={onMobileClose}
+        ModalProps={{ keepMounted: true }}
+        sx={{
+          display: { xs: "block", md: "none" },
+          "& .MuiDrawer-paper": {
+            width: SIDEBAR_WIDTH,
+            boxSizing: "border-box",
+            borderRight: "none",
+          },
+        }}
+      >
+        {drawerContent}
+      </Drawer>
+
+      {/* Desktop Drawer */}
+      <Drawer
+        variant="permanent"
+        open
+        sx={{
+          display: { xs: "none", md: "block" },
+          "& .MuiDrawer-paper": {
+            width: SIDEBAR_WIDTH,
+            boxSizing: "border-box",
+            borderRight: "none",
+          },
+        }}
+      >
+        {drawerContent}
+      </Drawer>
+    </Box>
   );
 }

@@ -1,179 +1,160 @@
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { registerWithEmail } from "./registerService/registerService";
-import { toast } from "react-toastify";
 import {
+  Alert,
   Box,
+  Button,
+  CircularProgress,
   Container,
+  IconButton,
+  InputAdornment,
+  Link as MuiLink,
   Paper,
   TextField,
-  Button,
   Typography,
-  Link as MuiLink,
-  CircularProgress,
-  Alert,
 } from "@mui/material";
-import Link from "next/link";
-import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import HowToRegIcon from "@mui/icons-material/HowToReg";
-
-type RegisterFormData = {
-  name: string;
-  email: string;
-  password: string;
-};
+import PersonAddIcon from "@mui/icons-material/PersonAdd";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
+import { toast } from "react-toastify";
+import { useServices } from "@/core/di/ServiceProvider";
+import { extractErrorMessage } from "@/domain/formatters";
 
 export default function Register() {
   const router = useRouter();
+  const { auth } = useServices();
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (name.trim().length < 2) {
+      setError("Please enter your full name.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
+
     setLoading(true);
-
-    const form = e.currentTarget;
-    const domFormData = new FormData(form);
-    const payload: RegisterFormData = {
-      name: domFormData.get("name") as string,
-      email: domFormData.get("email") as string,
-      password: domFormData.get("password") as string,
-    };
-
     try {
-      await registerWithEmail(payload);
-      toast.success("✅ Registration successful! Redirecting to login...");
+      await auth.register({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+      });
+      toast.success("Account created! Please sign in.");
       router.push("/login");
-    } catch (err: unknown) {
-      const detail =
-        typeof err === "object" && err !== null && "response" in err
-          ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (err as any).response?.data?.detail
-          : undefined;
-      const message = detail ?? (err instanceof Error ? err.message : String(err));
-      const errorMessage = message || "❌ Registration failed. Please try again.";
-      toast.error(errorMessage);
-      setError(errorMessage);
+    } catch (err) {
+      const msg = extractErrorMessage(err, "Registration failed. Please try again.");
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
-  }
+  };
 
   return (
     <Box
       sx={{
         minHeight: "100vh",
-        width: "100vw",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-        position: "fixed",
-        top: 0,
-        left: 0,
-        margin: 0,
-        padding: 2,
+        background: "linear-gradient(135deg, #1e1b4b 0%, #312e81 48%, #5b21b6 100%)",
+        p: { xs: 2, md: 4 },
       }}
     >
       <Container maxWidth="sm">
-        <Paper
-          elevation={24}
-          sx={{
-            p: 4,
-            borderRadius: 4,
-            background: "rgba(255, 255, 255, 0.98)",
-            backdropFilter: "blur(20px)",
-          }}
-        >
-          <Box sx={{ textAlign: "center", mb: 4 }}>
+        <Paper elevation={24} sx={{ p: { xs: 3.5, sm: 5 }, borderRadius: 4, bgcolor: "#ffffff" }}>
+          <Box sx={{ textAlign: "center", mb: 3.5 }}>
             <Box
               sx={{
-                width: 80,
-                height: 80,
-                margin: "0 auto 16px",
-                background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-                borderRadius: "20px",
+                width: 64,
+                height: 64,
+                mx: "auto",
+                mb: 2,
+                borderRadius: 3,
+                background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                boxShadow: "0 8px 32px rgba(102, 126, 234, 0.3)",
+                color: "white",
+                boxShadow: "0 10px 24px rgba(79, 70, 229, 0.3)",
               }}
             >
-              <PersonAddIcon sx={{ fontSize: 40, color: "white" }} />
+              <PersonAddIcon fontSize="large" />
             </Box>
-            <Typography
-              variant="h4"
-              sx={{
-                fontWeight: 700,
-                background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-                backgroundClip: "text",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-                mb: 1,
-              }}
-            >
-              Lynxus Task
+            <Typography variant="h4" fontWeight={800} sx={{ mb: 0.5 }}>
+              Create your account
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Create your account and start organizing
-            </Typography>
-          </Box>
-
-          <Box
-            sx={{
-              mb: 4,
-              p: 3,
-              bgcolor: "rgba(102, 126, 234, 0.05)",
-              borderRadius: 2,
-              border: "1px solid rgba(102, 126, 234, 0.1)",
-            }}
-          >
-            <Typography variant="h6" sx={{ mb: 1, fontWeight: 600 }}>
-              Join us today!
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Create your free account and unlock powerful project management
-              tools to boost your team&apos;s productivity.
+              Join Lynxus Task to collaborate on projects and unlock AI insights.
             </Typography>
           </Box>
 
           {error && (
-            <Alert severity="error" sx={{ mb: 3 }}>
+            <Alert severity="error" sx={{ mb: 2.5 }}>
               {error}
             </Alert>
           )}
 
-          <Box component="form" onSubmit={onSubmit}>
+          <Box component="form" onSubmit={handleSubmit} sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
             <TextField
               fullWidth
               label="Full name"
-              name="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
               required
-              sx={{ mb: 2 }}
-              placeholder="Your name"
+              placeholder="Jane Smith"
+              disabled={loading}
             />
 
             <TextField
               fullWidth
               label="Email address"
-              name="email"
               type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               required
-              sx={{ mb: 2 }}
-              placeholder="you@example.com"
+              placeholder="jane@lynxus.com"
+              disabled={loading}
             />
 
             <TextField
               fullWidth
               label="Password"
-              name="password"
-              type="password"
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               required
-              sx={{ mb: 3 }}
-              placeholder="••••••••"
+              placeholder="Minimum 6 characters"
+              disabled={loading}
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      edge="end"
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              }}
             />
 
             <Button
@@ -182,46 +163,18 @@ export default function Register() {
               variant="contained"
               size="large"
               disabled={loading}
-              startIcon={loading ? <CircularProgress size={20} color="inherit" /> : <HowToRegIcon />}
-              sx={{
-                background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-                color: "white",
-                py: 1.5,
-                fontSize: "1rem",
-                fontWeight: 600,
-                textTransform: "none",
-                boxShadow: "0 4px 14px 0 rgba(102, 126, 234, 0.4)",
-                "&:hover": {
-                  background: "linear-gradient(135deg, #5a6fd8 0%, #6a4190 100%)",
-                  boxShadow: "0 6px 20px 0 rgba(102, 126, 234, 0.5)",
-                },
-                "&:disabled": {
-                  background: "rgba(102, 126, 234, 0.5)",
-                },
-              }}
+              startIcon={loading ? <CircularProgress size={18} color="inherit" /> : <HowToRegIcon />}
+              sx={{ py: 1.4, mt: 0.5 }}
             >
               {loading ? "Creating account..." : "Sign up"}
             </Button>
 
-            <Box sx={{ mt: 3, textAlign: "center" }}>
-              <Typography variant="body2" color="text.secondary">
-                Already have an account?{" "}
-                <Link href="/login" passHref legacyBehavior>
-                  <MuiLink
-                    sx={{
-                      color: "#667eea",
-                      fontWeight: 600,
-                      textDecoration: "none",
-                      "&:hover": {
-                        textDecoration: "underline",
-                      },
-                    }}
-                  >
-                    Sign in
-                  </MuiLink>
-                </Link>
-              </Typography>
-            </Box>
+            <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mt: 1 }}>
+              Already have an account?{" "}
+              <MuiLink component={Link} href="/login" fontWeight={700} underline="hover">
+                Sign in
+              </MuiLink>
+            </Typography>
           </Box>
         </Paper>
       </Container>

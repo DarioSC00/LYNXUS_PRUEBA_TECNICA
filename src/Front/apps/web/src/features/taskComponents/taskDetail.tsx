@@ -1,497 +1,338 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  Dialog,
-  DialogTitle,
-  DialogContent,
   Box,
-  Typography,
-  Chip,
-  TextField,
   Button,
-  Paper,
-  Avatar,
-  Divider,
   CircularProgress,
-  IconButton,
-  Select,
-  MenuItem,
+  Dialog,
+  DialogContent,
+  DialogTitle,
   FormControl,
+  IconButton,
   InputLabel,
+  MenuItem,
+  Paper,
+  Select,
+  TextField,
+  Typography,
 } from "@mui/material";
-import CloseIcon from "@mui/icons-material/Close";
-import PersonIcon from "@mui/icons-material/Person";
 import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
-import CommentIcon from "@mui/icons-material/Comment";
-import DeleteIcon from "@mui/icons-material/Delete";
-import SendIcon from "@mui/icons-material/Send";
+import CloseIcon from "@mui/icons-material/Close";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import PersonIcon from "@mui/icons-material/Person";
 import SaveIcon from "@mui/icons-material/Save";
-import ConfirmDialog from "../universalComponents/confirmUniversalComponent/ConfirmDialog";
-import * as taskService from "./taskService/taskService";
-import * as commentService from "../commentComponents/commentService/commentService";
-import type { TaskDetail, CommentItem, StatusType, PriorityType } from "./taskService/taskService";
 import { toast } from "react-toastify";
+import { useServices } from "@/core/di/ServiceProvider";
+import { useAuth } from "@/providers/AuthProvider";
+import { TASK_PRIORITY_OPTIONS, TASK_STATUS_OPTIONS } from "@/domain/constants";
+import { extractErrorMessage, formatDate } from "@/domain/formatters";
+import type { Comment, Task, TaskPriority, TaskStatus, User } from "@/domain/types";
+import { CommentSection } from "@/shared/components/CommentSection";
+import ConfirmDialog from "@/features/universalComponents/confirmUniversalComponent/ConfirmDialog";
 
-// Aceptar onUpdate opcional para que el consumidor pueda pasarlo
-type Props = {
+interface TaskDetailProps {
   taskId: number;
   open: boolean;
   onClose: () => void;
   onUpdate?: () => void;
-};
+}
 
-const TaskDetailComponent: React.FC<Props> = ({ taskId, open, onClose, onUpdate }) => {
-  const [task, setTask] = useState<TaskDetail | null>(null);
+export default function TaskDetail({ taskId, open, onClose, onUpdate }: TaskDetailProps) {
+  const { tasks: taskRepo, comments: commentRepo, users: userRepo } = useServices();
+  const { user } = useAuth();
+
+  const [task, setTask] = useState<Task | null>(null);
+  const [users, setUsers] = useState<User[]>([]);
+  const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(false);
-  const [comments, setComments] = useState<CommentItem[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
-  const [newComment, setNewComment] = useState("");
-  const [creating, setCreating] = useState(false);
-  
-  // Edit states
-  const [editedStatus, setEditedStatus] = useState<StatusType>("todo");
-  const [editedPriority, setEditedPriority] = useState<PriorityType>("low");
+
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [status, setStatus] = useState<TaskStatus>("todo");
+  const [priority, setPriority] = useState<TaskPriority>("medium");
+  const [assigneeId, setAssigneeId] = useState<number | "">("");
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  // Confirm dialog states
-  const [confirmDeleteComment, setConfirmDeleteComment] = useState(false);
-  const [pendingCommentId, setPendingCommentId] = useState<number | null>(null);
-
-  const currentUserId = getCurrentUserId();
+  const loadData = useCallback(async () => {
+    if (!open || !taskId) return;
+    setLoading(true);
+    setCommentsLoading(true);
+    try {
+      const [taskData, usersPage, commentList] = await Promise.all([
+        taskRepo.getById(taskId),
+        userRepo.list({ page: 1, pageSize: 100 }),
+        commentRepo.listByTask(taskId),
+      ]);
+      setTask(taskData);
+      setTitle(taskData.title ?? "");
+      setDescription(taskData.description ?? "");
+      setStatus(taskData.status);
+      setPriority(taskData.priority);
+      setAssigneeId(taskData.assignee_id ?? "");
+      setUsers(usersPage.items);
+      setComments(commentList);
+    } catch (err) {
+      toast.error(extractErrorMessage(err, "Could not load task details."));
+      setTask(null);
+    } finally {
+      setLoading(false);
+      setCommentsLoading(false);
+    }
+  }, [commentRepo, open, taskId, taskRepo, userRepo]);
 
   useEffect(() => {
-    if (!open) return;
-    (async () => {
-      setLoading(true);
-      try {
-        const t = await taskService.getTask(taskId);
-        setTask(t ?? null);
-        if (t) {
-          setEditedStatus(t.status);
-          setEditedPriority(t.priority);
-        }
-      } catch (err) {
-        console.error("Error loading task:", err);
-        toast.error("⚠️ Could not load task details. Please try again.");
-        setTask(null);
-      } finally {
-        setLoading(false);
-      }
-    })();
-    loadComments();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, taskId]);
+    if (open) loadData();
+  }, [open, loadData]);
 
-  const handleSaveChanges = async () => {
-    if (!task) return;
+  const hasChanges =
+    task !== null &&
+    (title.trim() !== task.title ||
+      description !== (task.description ?? "") ||
+      status !== task.status ||
+      priority !== task.priority ||
+      (assigneeId === "" ? null : assigneeId) !== (task.assignee_id ?? null));
+
+  const handleSave = async () => {
+    if (!task || !title.trim()) return;
     setSaving(true);
     try {
-      await taskService.updateTask(task.id, {
-        status: editedStatus,
-        priority: editedPriority,
+      const updated = await taskRepo.update(task.id, {
+        title: title.trim(),
+        description: description.trim() || undefined,
+        status,
+        priority,
+        assignee_id: assigneeId === "" ? null : Number(assigneeId),
       });
-      toast.success("✅ Task updated successfully!");
-      // Reload task details
-      const updated = await taskService.getTask(taskId);
-      setTask(updated ?? null);
-      if (updated) {
-        setEditedStatus(updated.status);
-        setEditedPriority(updated.priority);
-      }
-      // Notify parent to refresh tasks and project state
+      setTask(updated);
+      toast.success("Task updated!");
       onUpdate?.();
     } catch (err) {
-      console.error("Error updating task:", err);
-      toast.error("❌ Could not update task. Please try again.");
+      toast.error(extractErrorMessage(err, "Could not update task."));
     } finally {
       setSaving(false);
     }
   };
 
-  const loadComments = async () => {
-    setCommentsLoading(true);
+  const handleDeleteTask = async () => {
+    if (!task) return;
     try {
-      const res = await commentService.listComments(taskId);
-      const commentsList = Array.isArray(res) ? res : (res?.items ?? []);
-      console.log("[taskDetail] comments loaded:", commentsList);
-      console.log("[taskDetail] currentUserId:", currentUserId);
-      setComments(commentsList);
-    } catch (err: any) {
-      console.error("Error loading comments:", err);
-      if (err?.response?.status === 404 || err?.response?.status === 403 || err?.response?.status === 401) {
-        setComments([]);
-      } else {
-        toast.error("⚠️ Could not load comments. Please refresh.");
-        setComments([]);
-      }
-    } finally {
-      setCommentsLoading(false);
-    }
-  };
-
-  const handleCreateComment = async () => {
-    if (!newComment.trim()) return;
-    setCreating(true);
-    try {
-      await commentService.createComment(taskId, { body: newComment });
-      toast.success("✅ Comment added successfully!");
-      setNewComment("");
-      await loadComments();
+      await taskRepo.remove(task.id);
+      toast.success("Task deleted");
+      onUpdate?.();
+      onClose();
     } catch (err) {
-      console.error("Error creating comment:", err);
-      toast.error("❌ Could not create comment. Please try again.");
-    } finally {
-      setCreating(false);
+      toast.error(extractErrorMessage(err, "Could not delete task."));
     }
   };
 
-  const handleDeleteComment = async (commentId: number) => {
-    setPendingCommentId(commentId);
-    setConfirmDeleteComment(true);
-  };
-
-  const confirmDeleteCommentAction = async () => {
-    if (!pendingCommentId) return;
-    try {
-      await commentService.deleteComment(pendingCommentId);
-      toast.success("🗑️ Comment deleted successfully");
-      setComments((c) => c.filter((x) => x.id !== pendingCommentId));
-    } catch (err) {
-      console.error("Error deleting comment:", err);
-      toast.error("❌ Could not delete comment. Please try again.");
-    } finally {
-      setPendingCommentId(null);
-      setConfirmDeleteComment(false);
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "done": return { bgcolor: '#d1fae5', color: '#065f46' };
-      case "doing": return { bgcolor: '#dbeafe', color: '#1e40af' };
-      default: return { bgcolor: '#f3f4f6', color: '#374151' };
-    }
-  };
-
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case "high": return { bgcolor: '#fee2e2', color: '#991b1b' };
-      case "medium": return { bgcolor: '#fef3c7', color: '#92400e' };
-      default: return { bgcolor: '#f0fdf4', color: '#166534' };
-    }
-  };
+  const assigneeUser = users.find((u) => u.id === task?.assignee_id) ?? task?.assignee;
 
   return (
-    <Dialog 
-      open={open} 
-      onClose={onClose}
-      maxWidth="xl"
-      fullWidth
-      PaperProps={{
-        sx: {
-          borderRadius: 3,
-          maxHeight: '90vh',
-        }
-      }}
-    >
-      <DialogTitle sx={{ 
-        background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-        color: 'white',
-        fontSize: '1.5rem',
-        fontWeight: 700,
-        py: 3,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-      }}>
-        <span>{task?.title ?? "Task Detail"}</span>
-        <IconButton onClick={onClose} sx={{ color: 'white' }}>
-          <CloseIcon />
-        </IconButton>
-      </DialogTitle>
-      
-      <DialogContent sx={{ p: 0 }}>
-        {loading ? (
-          <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 8 }}>
-            <CircularProgress />
-            <Typography sx={{ mt: 2, color: '#64748b' }}>Loading...</Typography>
+    <>
+      <Dialog
+        open={open}
+        onClose={onClose}
+        maxWidth="lg"
+        fullWidth
+        PaperProps={{ sx: { maxHeight: "90vh" } }}
+      >
+        <DialogTitle
+          sx={{
+            background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
+            color: "white",
+            py: 2.5,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="h6" fontWeight={700} noWrap>
+              {task?.title ?? "Task Detail"}
+            </Typography>
+            {task && (
+              <Typography variant="caption" sx={{ opacity: 0.85 }}>
+                Task #{task.id} {task.project_id ? `· Project #${task.project_id}` : ""}
+              </Typography>
+            )}
           </Box>
-        ) : !task ? (
-          <Box sx={{ textAlign: 'center', py: 8 }}>
-            <Typography color="textSecondary">Task not found</Typography>
-          </Box>
-        ) : (
-          <Box sx={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', minHeight: '650px', maxHeight: '75vh' }}>
-            {/* LEFT COLUMN: Task Details */}
-            <Box sx={{ p: 4, pr: 3, borderRight: '1px solid #e5e7eb', overflowY: 'auto' }}>
-              {/* Status and Priority Editors */}
-              <Box sx={{ display: 'flex', gap: 2, mb: 3, alignItems: 'center' }}>
-                <FormControl size="small" sx={{ minWidth: 180 }}>
-                  <InputLabel>Status</InputLabel>
-                  <Select
-                    value={editedStatus}
-                    label="Status"
-                    onChange={(e) => setEditedStatus(e.target.value as StatusType)}
-                    sx={{ bgcolor: 'white', borderRadius: 2 }}
-                  >
-                    <MenuItem value="todo">📋 To Do</MenuItem>
-                    <MenuItem value="doing">⚙️ In Progress</MenuItem>
-                    <MenuItem value="done">✅ Completed</MenuItem>
-                  </Select>
-                </FormControl>
+          <IconButton onClick={onClose} sx={{ color: "white" }} aria-label="Close">
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
 
-                <FormControl size="small" sx={{ minWidth: 180 }}>
-                  <InputLabel>Priority</InputLabel>
-                  <Select
-                    value={editedPriority}
-                    label="Priority"
-                    onChange={(e) => setEditedPriority(e.target.value as PriorityType)}
-                    sx={{ bgcolor: 'white', borderRadius: 2 }}
-                  >
-                    <MenuItem value="low">🟢 Low</MenuItem>
-                    <MenuItem value="medium">🟡 Medium</MenuItem>
-                    <MenuItem value="high">🔴 High</MenuItem>
-                  </Select>
-                </FormControl>
-
-                <Button
-                  variant="contained"
-                  onClick={handleSaveChanges}
-                  disabled={saving || (editedStatus === task.status && editedPriority === task.priority)}
-                  startIcon={saving ? <CircularProgress size={16} /> : <SaveIcon />}
-                  sx={{
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                    '&:hover': {
-                      background: 'linear-gradient(135deg, #5568d3 0%, #63408b 100%)',
-                    },
-                    '&:disabled': {
-                      bgcolor: '#e5e7eb',
-                      color: '#9ca3af',
-                    },
-                  }}
-                >
-                  {saving ? 'Saving...' : 'Save Changes'}
-                </Button>
-              </Box>
-
-              {/* Description */}
-              {task.description && (
-                <Paper elevation={0} sx={{ p: 3, mb: 3, bgcolor: '#f9fafb', borderRadius: 2 }}>
-                  <Typography variant="h6" sx={{ mb: 2, fontWeight: 700, color: '#374151' }}>
-                    📝 Description
-                  </Typography>
-                  <Typography
-                    sx={{
-                      color: '#4b5563',
-                      lineHeight: 1.7,
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-word',
-                      overflowWrap: 'anywhere',
-                      maxHeight: '220px',
-                      overflowY: 'auto',
-                    }}
-                  >
-                    {task.description}
-                  </Typography>
-                </Paper>
-              )}
-
-              {/* Task Information Grid */}
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2, mb: 3 }}>
-                <Paper elevation={0} sx={{ p: 2, bgcolor: '#fef3c7', borderRadius: 2 }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                    <PersonIcon sx={{ fontSize: 20, color: '#92400e' }} />
-                    <Typography variant="caption" sx={{ fontWeight: 700, color: '#92400e', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                      Assigned to
-                    </Typography>
-                  </Box>
-                  <Typography sx={{ fontWeight: 600, color: '#78350f' }}>
-                    {task.assignee?.name ?? task.assignee?.email ?? "-"}
-                  </Typography>
-                </Paper>
-
-                <Paper elevation={0} sx={{ p: 2, bgcolor: '#dbeafe', borderRadius: 2 }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                    <CalendarTodayIcon sx={{ fontSize: 20, color: '#1e40af' }} />
-                    <Typography variant="caption" sx={{ fontWeight: 700, color: '#1e40af', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                      Due Date
-                    </Typography>
-                  </Box>
-                  <Typography sx={{ fontWeight: 600, color: '#1e3a8a' }}>
-                    {task.due_date ? new Date(task.due_date).toLocaleDateString("en-US", {
-                      day: '2-digit',
-                      month: 'long',
-                      year: 'numeric'
-                    }) : "-"}
-                  </Typography>
-                </Paper>
-
-                <Paper elevation={0} sx={{ p: 2, bgcolor: '#e0e7ff', borderRadius: 2 }}>
-                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#4338ca', textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 1 }}>
-                    Project ID
-                  </Typography>
-                  <Typography sx={{ fontWeight: 600, color: '#4338ca' }}>
-                    #{task.project_id}
-                  </Typography>
-                </Paper>
-
-                <Paper elevation={0} sx={{ p: 2, bgcolor: '#f3e8ff', borderRadius: 2 }}>
-                  <Typography variant="caption" sx={{ fontWeight: 700, color: '#6b21a8', textTransform: 'uppercase', letterSpacing: 0.5, display: 'block', mb: 1 }}>
-                    Created
-                  </Typography>
-                  <Typography sx={{ fontWeight: 600, color: '#6b21a8', fontSize: '0.875rem' }}>
-                    {task.created_at ? new Date(task.created_at).toLocaleDateString("en-US") : "-"}
-                  </Typography>
-                </Paper>
-              </Box>
+        <DialogContent sx={{ p: 0 }}>
+          {loading ? (
+            <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
+              <CircularProgress />
             </Box>
+          ) : !task ? (
+            <Box sx={{ textAlign: "center", py: 8 }}>
+              <Typography color="text.secondary">Task not found.</Typography>
+            </Box>
+          ) : (
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: { xs: "1fr", md: "1.4fr 1fr" },
+                minHeight: { md: 560 },
+                maxHeight: { md: "76vh" },
+              }}
+            >
+              {/* Left Column */}
+              <Box sx={{ p: 3, borderRight: { md: "1px solid #e2e8f0" }, overflowY: "auto" }}>
+                <Box sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
+                  <TextField
+                    label="Title"
+                    fullWidth
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                  />
 
-            {/* RIGHT COLUMN: Comments */}
-            <Box sx={{ display: 'flex', flexDirection: 'column', bgcolor: '#f9fafb' }}>
-              <Box sx={{ p: 3, borderBottom: '1px solid #e5e7eb' }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
-                  <CommentIcon sx={{ color: '#667eea' }} />
-                  <Typography variant="h6" sx={{ fontWeight: 700, color: '#374151' }}>
-                    Comments
-                  </Typography>
-                  <Chip label={comments.length} size="small" sx={{ bgcolor: '#667eea', color: 'white', fontWeight: 700 }} />
-                </Box>
-                
-                <TextField
-                  fullWidth
-                  multiline
-                  rows={3}
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  placeholder="💭 Write a comment..."
-                  variant="outlined"
-                  sx={{
-                    mb: 1,
-                    '& .MuiOutlinedInput-root': {
-                      bgcolor: 'white',
-                      borderRadius: 2,
-                    }
-                  }}
-                />
-                <Button
-                  fullWidth
-                  variant="contained"
-                  onClick={handleCreateComment}
-                  disabled={creating || !newComment.trim()}
-                  sx={{
-                    borderRadius: 2,
-                    textTransform: 'none',
-                    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                    '&:hover': {
-                      background: 'linear-gradient(135deg, #5568d3 0%, #63408b 100%)',
-                    },
-                  }}
-                >
-                  {creating ? (
-                    <>
-                      <CircularProgress size={20} sx={{ mr: 1, color: 'white' }} />
-                      Sending...
-                    </>
-                  ) : (
-                    <>
-                      <SendIcon sx={{ mr: 1, fontSize: 20 }} />
-                      Comment
-                    </>
-                  )}
-                </Button>
-              </Box>
+                  <TextField
+                    label="Description"
+                    fullWidth
+                    multiline
+                    rows={4}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Add requirements, context, or acceptance criteria..."
+                  />
 
-              <Box sx={{ flex: 1, overflowY: 'auto', p: 3 }}>
-                {commentsLoading ? (
-                  <Box sx={{ textAlign: 'center', py: 4 }}>
-                    <CircularProgress size={32} />
-                    <Typography sx={{ mt: 2, color: '#64748b', fontSize: '0.875rem' }}>
-                      Loading comments...
-                    </Typography>
+                  <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr 1fr" }, gap: 1.5 }}>
+                    <FormControl size="small" fullWidth>
+                      <InputLabel>Status</InputLabel>
+                      <Select
+                        value={status}
+                        label="Status"
+                        onChange={(e) => setStatus(e.target.value as TaskStatus)}
+                      >
+                        {TASK_STATUS_OPTIONS.map((opt) => (
+                          <MenuItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+
+                    <FormControl size="small" fullWidth>
+                      <InputLabel>Priority</InputLabel>
+                      <Select
+                        value={priority}
+                        label="Priority"
+                        onChange={(e) => setPriority(e.target.value as TaskPriority)}
+                      >
+                        {TASK_PRIORITY_OPTIONS.map((opt) => (
+                          <MenuItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
+
+                    <FormControl size="small" fullWidth>
+                      <InputLabel>Assignee</InputLabel>
+                      <Select
+                        value={assigneeId}
+                        label="Assignee"
+                        onChange={(e) =>
+                          setAssigneeId(e.target.value === "" ? "" : Number(e.target.value))
+                        }
+                      >
+                        <MenuItem value="">Unassigned</MenuItem>
+                        {users.map((u) => (
+                          <MenuItem key={u.id} value={u.id}>
+                            {u.name || u.email}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    </FormControl>
                   </Box>
-                ) : comments.length === 0 ? (
-                  <Box sx={{ textAlign: 'center', py: 6 }}>
-                    <CommentIcon sx={{ fontSize: 48, color: '#cbd5e1', mb: 2 }} />
-                    <Typography sx={{ color: '#64748b', fontWeight: 600 }}>
-                      No comments yet
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: '#94a3b8' }}>
-                      Be the first to comment!
-                    </Typography>
+
+                  <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1.5, pt: 0.5 }}>
+                    <Button
+                      variant="outlined"
+                      color="error"
+                      startIcon={<DeleteOutlineIcon />}
+                      onClick={() => setConfirmDeleteOpen(true)}
+                    >
+                      Delete Task
+                    </Button>
+
+                    <Button
+                      variant="contained"
+                      disabled={saving || !hasChanges || !title.trim()}
+                      startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <SaveIcon />}
+                      onClick={handleSave}
+                    >
+                      {saving ? "Saving..." : "Save Changes"}
+                    </Button>
                   </Box>
-                ) : (
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    {comments.map((c) => (
-                      <Paper key={c.id} elevation={0} sx={{ p: 2, borderRadius: 2, bgcolor: 'white', border: '1px solid #e5e7eb' }}>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <Avatar sx={{ width: 32, height: 32, bgcolor: '#667eea', fontSize: '0.875rem' }}>
-                              {(c.author?.name ?? "U")[0].toUpperCase()}
-                            </Avatar>
-                            <Box>
-                              <Typography sx={{ fontWeight: 700, fontSize: '0.875rem', color: '#374151' }}>
-                                {c.author?.name ?? "User"}
-                              </Typography>
-                              <Typography variant="caption" sx={{ color: '#94a3b8' }}>
-                                {c.created_at ? new Date(c.created_at).toLocaleString("en-US", {
-                                  month: 'short',
-                                  day: '2-digit',
-                                  hour: '2-digit',
-                                  minute: '2-digit'
-                                }) : ""}
-                              </Typography>
-                            </Box>
-                          </Box>
-                          {currentUserId && c.author?.id === currentUserId && (
-                            <IconButton size="small" onClick={() => handleDeleteComment(c.id)} sx={{ color: '#ef4444' }}>
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          )}
-                        </Box>
-                        <Divider sx={{ my: 1 }} />
-                        <Typography sx={{ color: '#4b5563', fontSize: '0.875rem', lineHeight: 1.6 }}>
-                          {c.body}
+
+                  <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, mt: 1 }}>
+                    <Paper elevation={0} sx={{ p: 2, bgcolor: "#fffbeb", border: "1px solid #fde68a" }}>
+                      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.5 }}>
+                        <PersonIcon fontSize="small" sx={{ color: "#b45309" }} />
+                        <Typography variant="caption" fontWeight={700} color="#92400e">
+                          ASSIGNED TO
                         </Typography>
-                      </Paper>
-                    ))}
+                      </Box>
+                      <Typography variant="body2" fontWeight={600}>
+                        {assigneeUser?.name || assigneeUser?.email || "Unassigned"}
+                      </Typography>
+                    </Paper>
+
+                    <Paper elevation={0} sx={{ p: 2, bgcolor: "#eff6ff", border: "1px solid #bfdbfe" }}>
+                      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.5 }}>
+                        <CalendarTodayIcon fontSize="small" sx={{ color: "#1d4ed8" }} />
+                        <Typography variant="caption" fontWeight={700} color="#1e40af">
+                          DUE DATE
+                        </Typography>
+                      </Box>
+                      <Typography variant="body2" fontWeight={600}>
+                        {formatDate(task.due_date)}
+                      </Typography>
+                    </Paper>
                   </Box>
-                )}
+                </Box>
               </Box>
+
+              {/* Right Column: Shared CommentSection */}
+              <CommentSection
+                comments={comments}
+                loading={commentsLoading}
+                currentUserId={user?.id}
+                placeholder="Add a comment on this task..."
+                onCreate={async (body) => {
+                  await commentRepo.createForTask(task.id, { body });
+                  toast.success("Comment added!");
+                  const updated = await commentRepo.listByTask(task.id);
+                  setComments(updated);
+                }}
+                onDelete={async (commentId) => {
+                  await commentRepo.deleteTaskComment(commentId);
+                  setComments((prev) => prev.filter((c) => c.id !== commentId));
+                  toast.success("Comment deleted");
+                }}
+              />
             </Box>
-          </Box>
-        )}
-      </DialogContent>
-      {/* Confirm Dialog */}
+          )}
+        </DialogContent>
+      </Dialog>
+
       <ConfirmDialog
-        open={confirmDeleteComment}
-        onClose={() => {
-          setConfirmDeleteComment(false);
-          setPendingCommentId(null);
-        }}
-        onConfirm={confirmDeleteCommentAction}
-        title="Delete Comment"
-        message="Are you sure you want to delete this comment? This action cannot be undone."
+        open={confirmDeleteOpen}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={handleDeleteTask}
+        title="Delete Task"
+        message="Are you sure you want to permanently delete this task?"
         confirmText="Delete"
         cancelText="Cancel"
         type="danger"
       />
-    </Dialog>
+    </>
   );
 }
-
-function getCurrentUserId(): number | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = localStorage.getItem("user");
-    if (!raw) return null;
-    const u = JSON.parse(raw);
-    return typeof u?.id === "number" ? u.id : null;
-  } catch {
-    return null;
-  }
-}
-
-export default TaskDetailComponent;

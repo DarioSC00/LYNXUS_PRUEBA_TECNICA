@@ -1,35 +1,38 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import TaskDetail from "./taskDetail";
-import * as taskService from "./taskService/taskService";
-import { toast } from "react-toastify";
+import React, { useState } from "react";
 import {
   Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  CircularProgress,
   Container,
-  Typography,
-  TextField,
+  FormControl,
+  Grid,
+  InputAdornment,
+  InputLabel,
+  MenuItem,
   Paper,
+  Select,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  Chip,
-  CircularProgress,
-  InputAdornment,
-  Breadcrumbs,
-  Link,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  Grid,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
 } from "@mui/material";
+import AddTaskIcon from "@mui/icons-material/AddTask";
 import AssignmentIcon from "@mui/icons-material/Assignment";
-import SearchIcon from "@mui/icons-material/Search";
 import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
+import SearchIcon from "@mui/icons-material/Search";
+import ViewKanbanIcon from "@mui/icons-material/ViewKanban";
+import ViewListIcon from "@mui/icons-material/ViewList";
 import {
   DndContext,
   closestCenter,
@@ -37,283 +40,230 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
-  DragEndEvent,
 } from "@dnd-kit/core";
 import {
-  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { PROTECTED_ROUTES } from "@/routes/appPrivateRoutes";
+import { TASK_PRIORITY_OPTIONS, TASK_STATUS_OPTIONS } from "@/domain/constants";
+import { formatDate, isTaskOverdue } from "@/domain/formatters";
+import type { Task, TaskPriority, TaskStatus } from "@/domain/types";
+import { PageHeader } from "@/shared/components/PageHeader";
+import { EmptyState } from "@/shared/components/EmptyState";
+import { StatusChip } from "@/shared/components/StatusChip";
+import { PriorityChip } from "@/shared/components/PriorityChip";
+import { useTasks } from "./hooks/useTasks";
+import TaskDetail from "./taskDetail";
+import TaskCreateComponent from "./taskCreateComponent";
 
-// Componente para cada fila sortable
-function SortableTaskRow({ 
-  task, 
-  onClick, 
-  getStatusColor, 
-  getPriorityColor 
-}: { 
-  task: taskService.TaskItem; 
-  onClick: () => void;
-  getStatusColor: (status: string) => any;
-  getPriorityColor: (priority: string) => any;
-}) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: task.id });
+function SortableTaskRow({ task, onSelect }: { task: Task; onSelect: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: task.id,
+  });
 
-  // Debug: Log task data
-  React.useEffect(() => {
-    console.log("🎯 Task in row:", {
-      id: task.id,
-      title: task.title,
-      description: task.description,
-      fullTask: task
-    });
-  }, [task]);
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  };
-
-  const dueDate = task.due_date ? new Date(task.due_date) : null;
-  const now = new Date();
-  const isOverdue = dueDate && dueDate < now;
-  const dueDateFormatted = dueDate
-    ? dueDate.toLocaleDateString("en-US", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
-    : "-";
-
-  const statusLabel = task.status === "todo" ? "To Do" : task.status === "doing" ? "In Progress" : "Completed";
-  const priorityLabel = task.priority === "low" ? "Low" : task.priority === "medium" ? "Medium" : "High";
+  const overdue = isTaskOverdue(task);
 
   return (
     <TableRow
       ref={setNodeRef}
-      style={style}
-      hover
-      sx={{
-        cursor: isDragging ? "grabbing" : "grab",
-        "&:hover": {
-          bgcolor: "action.hover",
-        },
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.5 : 1,
       }}
+      hover
     >
-      <TableCell {...attributes} {...listeners} sx={{ width: 40, cursor: "grab" }}>
+      <TableCell
+        {...attributes}
+        {...listeners}
+        sx={{ width: 42, cursor: isDragging ? "grabbing" : "grab" }}
+      >
         <DragIndicatorIcon sx={{ color: "text.secondary" }} />
       </TableCell>
-      <TableCell onClick={onClick} sx={{ cursor: "pointer" }}>
-        <Box>
-          <Typography variant="body1" sx={{ fontWeight: 500 }}>
-            {task.title}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {task.description || "No description"}
-          </Typography>
-        </Box>
+      <TableCell onClick={onSelect} sx={{ cursor: "pointer" }}>
+        <Typography variant="body1" fontWeight={600}>
+          {task.title}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" noWrap sx={{ maxWidth: 420 }}>
+          {task.description || "No description"}
+        </Typography>
       </TableCell>
-      <TableCell onClick={onClick} sx={{ cursor: "pointer" }}>
+      <TableCell onClick={onSelect} sx={{ cursor: "pointer" }}>
+        <Chip
+          label={task.project_name || (task.project_id ? `Project #${task.project_id}` : "-")}
+          size="small"
+          variant="outlined"
+        />
+      </TableCell>
+      <TableCell onClick={onSelect} sx={{ cursor: "pointer" }}>
         <Typography
           variant="body2"
           sx={{
-            color: isOverdue ? "error.main" : "text.primary",
-            fontWeight: isOverdue ? 600 : 400,
+            color: overdue ? "error.main" : "text.primary",
+            fontWeight: overdue ? 700 : 400,
           }}
         >
-          {dueDateFormatted} {isOverdue && "⚠️"}
+          {formatDate(task.due_date)} {overdue ? "· Overdue" : ""}
         </Typography>
       </TableCell>
-      <TableCell onClick={onClick} sx={{ cursor: "pointer" }}>
-        <Chip label={statusLabel} color={getStatusColor(task.status)} size="small" />
+      <TableCell onClick={onSelect} sx={{ cursor: "pointer" }}>
+        <StatusChip status={task.status} />
       </TableCell>
-      <TableCell onClick={onClick} sx={{ cursor: "pointer" }}>
-        <Chip label={priorityLabel} color={getPriorityColor(task.priority)} size="small" />
+      <TableCell onClick={onSelect} sx={{ cursor: "pointer" }}>
+        <PriorityChip priority={task.priority} />
       </TableCell>
     </TableRow>
   );
 }
 
 export default function TaskList() {
-  const [tasks, setTasks] = useState<taskService.TaskItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<taskService.StatusType | "">("");
-  const [priorityFilter, setPriorityFilter] = useState<taskService.PriorityType | "">("");
-  const [reloadKey, setReloadKey] = useState(0);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [open, setOpen] = useState(false);
+  const {
+    tasks,
+    projects,
+    loading,
+    query,
+    projectIdFilter,
+    statusFilter,
+    priorityFilter,
+    setQuery,
+    setProjectIdFilter,
+    setStatusFilter,
+    setPriorityFilter,
+    refresh,
+    reorderTasks,
+    updateTaskStatus,
+  } = useTasks();
 
-  // Configuración de sensores para drag and drop
+  const [viewMode, setViewMode] = useState<"list" | "board">("board");
+  const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8, // Requiere mover 8px antes de activar el drag
-      },
-    }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
-  // Handler para cuando termina el drag
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { active, over } = event;
-
-    if (over && active.id !== over.id) {
-      setTasks((items) => {
-        const oldIndex = items.findIndex((item) => item.id === active.id);
-        const newIndex = items.findIndex((item) => item.id === over.id);
-        return arrayMove(items, oldIndex, newIndex);
-      });
-      toast.success("✅ Task reordered");
-    }
-  };
-
-  useEffect(() => {
-    let mounted = true;
-    React.startTransition(() => setLoading(true));
-    (async () => {
-      try {
-        const res = await taskService.listTasks({
-          q: query,
-          status: statusFilter || undefined,
-          priority: priorityFilter || undefined,
-          skip: 0,
-          limit: 50,
-        });
-        if (!mounted) return;
-        console.log("✅ listTasks response:", res);
-        console.log("📋 Tasks data:", res.items);
-        console.log("🔍 First task:", res.items[0]);
-        React.startTransition(() => setTasks(res.items));
-      } catch (err) {
-        console.error("❌ listTasks error:", err);
-        toast.error("⚠️ Could not load tasks. Please refresh.");
-        if (mounted) React.startTransition(() => setTasks([]));
-      } finally {
-        if (mounted) React.startTransition(() => setLoading(false));
-      }
-    })();
-    return () => { mounted = false; };
-  }, [query, statusFilter, priorityFilter, reloadKey]);
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "todo":
-        return "default";
-      case "doing":
-        return "info";
-      case "done":
-        return "success";
-      default:
-        return "default";
-    }
-  };
-
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case "low":
-        return "success";
-      case "medium":
-        return "warning";
-      case "high":
-        return "error";
-      default:
-        return "default";
-    }
-  };
+  const defaultCreateProjectId =
+    projectIdFilter !== "" ? Number(projectIdFilter) : projects[0]?.id ?? null;
 
   return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Breadcrumbs sx={{ mb: 3 }}>
-        <Link underline="hover" color="inherit" href="#">
-          Home
-        </Link>
-        <Typography color="text.primary">Tasks</Typography>
-      </Breadcrumbs>
+    <Container maxWidth="xl" sx={{ py: 4 }}>
+      <PageHeader
+        title="Tasks"
+        subtitle={loading ? "Loading tasks..." : `${tasks.length} task${tasks.length !== 1 ? "s" : ""} across your workspace`}
+        breadcrumbs={[
+          { label: "Dashboard", href: PROTECTED_ROUTES.DASHBOARD },
+          { label: "Tasks" },
+        ]}
+        actions={
+          <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap" }}>
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={viewMode}
+              onChange={(_, val) => {
+                if (val) setViewMode(val);
+              }}
+            >
+              <ToggleButton value="board" aria-label="Kanban board view">
+                <ViewKanbanIcon fontSize="small" sx={{ mr: 0.5 }} />
+                Board
+              </ToggleButton>
+              <ToggleButton value="list" aria-label="List view">
+                <ViewListIcon fontSize="small" sx={{ mr: 0.5 }} />
+                List
+              </ToggleButton>
+            </ToggleButtonGroup>
 
-      <Box sx={{ mb: 4 }}>
-        <Typography variant="h4" sx={{ fontWeight: 600, mb: 1 }}>
-          Tasks
-        </Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-          <Typography variant="body2" color="text.secondary">
-            {loading ? "Loading..." : `${tasks.length} task${tasks.length !== 1 ? "s" : ""}`}
-          </Typography>
-          {tasks.length > 0 && (
-            <Chip 
-              icon={<DragIndicatorIcon />} 
-              label="Drag to reorder" 
-              size="small" 
-              sx={{ 
-                bgcolor: '#e0e7ff', 
-                color: '#4338ca',
-                fontWeight: 500,
-                '& .MuiChip-icon': {
-                  color: '#4338ca'
-                }
-              }} 
-            />
-          )}
-        </Box>
-      </Box>
+            {defaultCreateProjectId !== null && (
+              <Button
+                variant="contained"
+                startIcon={<AddTaskIcon />}
+                onClick={() => setCreateOpen(true)}
+              >
+                New Task
+              </Button>
+            )}
+          </Box>
+        }
+      />
 
-      <Paper sx={{ mb: 3, p: 2 }}>
+      {/* Filter Bar */}
+      <Paper elevation={0} sx={{ mb: 3, p: 2, border: "1px solid #e2e8f0" }}>
         <Grid container spacing={2}>
-          <Grid item xs={12} md={6}>
+          <Grid size={{ xs: 12, md: 4 }}>
             <TextField
               fullWidth
-              placeholder="Search tasks..."
+              size="small"
+              placeholder="Search tasks by title..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               InputProps={{
                 startAdornment: (
                   <InputAdornment position="start">
-                    <SearchIcon />
+                    <SearchIcon color="action" />
                   </InputAdornment>
                 ),
               }}
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <FormControl fullWidth>
+
+          <Grid size={{ xs: 12, sm: 4, md: 3 }}>
+            <FormControl fullWidth size="small">
+              <InputLabel>Project</InputLabel>
+              <Select
+                value={projectIdFilter}
+                label="Project"
+                onChange={(e) =>
+                  setProjectIdFilter(e.target.value === "" ? "" : Number(e.target.value))
+                }
+              >
+                <MenuItem value="">All projects</MenuItem>
+                {projects.map((p) => (
+                  <MenuItem key={p.id} value={p.id}>
+                    {p.name}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </Grid>
+
+          <Grid size={{ xs: 12, sm: 4, md: 2.5 }}>
+            <FormControl fullWidth size="small">
               <InputLabel>Status</InputLabel>
               <Select
                 value={statusFilter}
                 label="Status"
-                onChange={(e) => setStatusFilter(e.target.value as taskService.StatusType | "")}
+                onChange={(e) => setStatusFilter(e.target.value as TaskStatus | "")}
               >
                 <MenuItem value="">All statuses</MenuItem>
-                <MenuItem value="todo">📋 To Do</MenuItem>
-                <MenuItem value="doing">⚙️ In Progress</MenuItem>
-                <MenuItem value="done">✅ Completed</MenuItem>
+                {TASK_STATUS_OPTIONS.map((opt) => (
+                  <MenuItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </MenuItem>
+                ))}
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={12} sm={6} md={3}>
-            <FormControl fullWidth>
+
+          <Grid size={{ xs: 12, sm: 4, md: 2.5 }}>
+            <FormControl fullWidth size="small">
               <InputLabel>Priority</InputLabel>
               <Select
                 value={priorityFilter}
                 label="Priority"
-                onChange={(e) => setPriorityFilter(e.target.value as taskService.PriorityType | "")}
+                onChange={(e) => setPriorityFilter(e.target.value as TaskPriority | "")}
               >
                 <MenuItem value="">All priorities</MenuItem>
-                <MenuItem value="low">🟢 Low</MenuItem>
-                <MenuItem value="medium">🟡 Medium</MenuItem>
-                <MenuItem value="high">🔴 High</MenuItem>
+                {TASK_PRIORITY_OPTIONS.map((opt) => (
+                  <MenuItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </MenuItem>
+                ))}
               </Select>
             </FormControl>
           </Grid>
@@ -325,30 +275,166 @@ export default function TaskList() {
           <CircularProgress />
         </Box>
       ) : tasks.length === 0 ? (
-        <Paper sx={{ p: 8, textAlign: "center" }}>
-          <AssignmentIcon sx={{ fontSize: 48, color: "text.secondary", mb: 2 }} />
-          <Typography variant="h6" sx={{ mb: 1 }}>
-            No tasks
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Tasks are created within each project
-          </Typography>
-        </Paper>
+        <EmptyState
+          icon={<AssignmentIcon />}
+          title="No tasks match your filters"
+          description={
+            projects.length === 0
+              ? "Create a project first before adding tasks."
+              : "Adjust your filters or create a new task right away."
+          }
+          action={
+            defaultCreateProjectId !== null ? (
+              <Button
+                variant="contained"
+                startIcon={<AddTaskIcon />}
+                onClick={() => setCreateOpen(true)}
+              >
+                Create First Task
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : viewMode === "board" ? (
+        /* Kanban Board View */
+        <Grid container spacing={2.5}>
+          {TASK_STATUS_OPTIONS.map((col) => {
+            const colTasks = tasks.filter((t) => t.status === col.value);
+            return (
+              <Grid key={col.value} size={{ xs: 12, md: 4 }}>
+                <Paper
+                  elevation={0}
+                  sx={{
+                    p: 2,
+                    bgcolor: "#f1f5f9",
+                    border: "1px solid #e2e8f0",
+                    minHeight: 420,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 1.5,
+                  }}
+                >
+                  <Box
+                    sx={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      pb: 1,
+                      borderBottom: `2px solid ${col.accentHex}`,
+                    }}
+                  >
+                    <Typography variant="subtitle1" fontWeight={700}>
+                      {col.label}
+                    </Typography>
+                    <Chip label={colTasks.length} size="small" />
+                  </Box>
+
+                  {colTasks.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: "center" }}>
+                      No tasks in {col.label}
+                    </Typography>
+                  ) : (
+                    colTasks.map((task) => {
+                      const overdue = isTaskOverdue(task);
+                      return (
+                        <Card
+                          key={task.id}
+                          elevation={0}
+                          sx={{
+                            cursor: "pointer",
+                            transition: "transform 0.15s ease, box-shadow 0.15s ease",
+                            "&:hover": {
+                              transform: "translateY(-2px)",
+                              boxShadow: "0 8px 20px -6px rgba(15, 23, 42, 0.12)",
+                            },
+                          }}
+                          onClick={() => setSelectedTaskId(task.id)}
+                        >
+                          <CardContent sx={{ p: 2, "&:last-child": { pb: 2 } }}>
+                            <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 1, mb: 1 }}>
+                              <PriorityChip priority={task.priority} />
+                              {task.project_name && (
+                                <Chip label={task.project_name} size="small" variant="outlined" />
+                              )}
+                            </Box>
+
+                            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 0.5 }}>
+                              {task.title}
+                            </Typography>
+
+                            {task.description && (
+                              <Typography
+                                variant="caption"
+                                color="text.secondary"
+                                sx={{
+                                  display: "-webkit-box",
+                                  WebkitLineClamp: 2,
+                                  WebkitBoxOrient: "vertical",
+                                  overflow: "hidden",
+                                  mb: 1.25,
+                                }}
+                              >
+                                {task.description}
+                              </Typography>
+                            )}
+
+                            <Box
+                              sx={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: 1,
+                                mt: 1,
+                                pt: 1,
+                                borderTop: "1px solid #f1f5f9",
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Typography
+                                variant="caption"
+                                sx={{ color: overdue ? "error.main" : "text.secondary", fontWeight: overdue ? 700 : 500 }}
+                              >
+                                {task.due_date ? `Due ${formatDate(task.due_date)}` : "No due date"}
+                              </Typography>
+
+                              <Select
+                                size="small"
+                                value={task.status}
+                                onChange={(e) =>
+                                  updateTaskStatus(task.id, e.target.value as TaskStatus)
+                                }
+                                sx={{ fontSize: "0.75rem", height: 28 }}
+                              >
+                                {TASK_STATUS_OPTIONS.map((opt) => (
+                                  <MenuItem key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </MenuItem>
+                                ))}
+                              </Select>
+                            </Box>
+                          </CardContent>
+                        </Card>
+                      );
+                    })
+                  )}
+                </Paper>
+              </Grid>
+            );
+          })}
+        </Grid>
       ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
-        >
-          <TableContainer component={Paper}>
+        /* Sortable List View */
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorderTasks}>
+          <TableContainer component={Paper} elevation={0} sx={{ border: "1px solid #e2e8f0" }}>
             <Table>
               <TableHead>
-                <TableRow sx={{ bgcolor: "grey.50" }}>
-                  <TableCell sx={{ fontWeight: 600, width: 40 }}></TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Task</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Due Date</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Status</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Priority</TableCell>
+                <TableRow>
+                  <TableCell sx={{ width: 42 }} />
+                  <TableCell>Task</TableCell>
+                  <TableCell>Project</TableCell>
+                  <TableCell>Due Date</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell>Priority</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -360,12 +446,7 @@ export default function TaskList() {
                     <SortableTaskRow
                       key={task.id}
                       task={task}
-                      onClick={() => {
-                        setSelectedId(task.id);
-                        setOpen(true);
-                      }}
-                      getStatusColor={getStatusColor}
-                      getPriorityColor={getPriorityColor}
+                      onSelect={() => setSelectedTaskId(task.id)}
                     />
                   ))}
                 </SortableContext>
@@ -375,15 +456,21 @@ export default function TaskList() {
         </DndContext>
       )}
 
-      {selectedId !== null && (
+      {selectedTaskId !== null && (
         <TaskDetail
-          taskId={selectedId}
-          open={open}
-          onClose={() => {
-            setOpen(false);
-            setSelectedId(null);
-          }}
-          onUpdate={() => setReloadKey((k) => k + 1)}
+          taskId={selectedTaskId}
+          open
+          onClose={() => setSelectedTaskId(null)}
+          onUpdate={refresh}
+        />
+      )}
+
+      {defaultCreateProjectId !== null && (
+        <TaskCreateComponent
+          projectId={defaultCreateProjectId}
+          open={createOpen}
+          onClose={() => setCreateOpen(false)}
+          onCreated={refresh}
         />
       )}
     </Container>

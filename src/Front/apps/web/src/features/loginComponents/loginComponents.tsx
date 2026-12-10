@@ -1,73 +1,57 @@
 "use client";
 
-import { useState } from "react";
+import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { loginWithEmail } from "./loginService/loginService";
-import { toast } from "react-toastify";
 import {
+  Alert,
   Box,
+  Button,
+  CircularProgress,
   Container,
+  IconButton,
+  InputAdornment,
+  Link as MuiLink,
   Paper,
   TextField,
-  Button,
   Typography,
-  Link as MuiLink,
-  CircularProgress,
-  Alert,
 } from "@mui/material";
-import Link from "next/link";
-import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import LoginIcon from "@mui/icons-material/Login";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
+import { toast } from "react-toastify";
+import { useServices } from "@/core/di/ServiceProvider";
+import { useAuth } from "@/providers/AuthProvider";
+import { extractErrorMessage } from "@/domain/formatters";
+import { PROTECTED_ROUTES } from "@/routes/appPrivateRoutes";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { auth } = useServices();
+  const { setSession } = useAuth();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError("");
+    setError(null);
     setLoading(true);
 
     try {
-      const response = await loginWithEmail({ email, password });
-      localStorage.setItem("access_token", response.access_token);
-      try {
-        localStorage.setItem("user", JSON.stringify(response.user));
-      } catch {
-        // ignore storage errors
-      }
-      toast.success("🎉 Login successful! Welcome back.");
-      router.push("/user");
-    } catch (err: unknown) {
-      let errorMessage = "❌ Login failed. Please check your credentials.";
-      try {
-        // axios error object has .response.status and .response.data.detail
-        const anyErr = err as any;
-        const status = anyErr?.response?.status;
-        const detail = anyErr?.response?.data?.detail || anyErr?.response?.data?.message;
-
-        if (detail) {
-          errorMessage = String(detail);
-        } else if (status === 401) {
-          errorMessage = "Invalid credentials. Please check your email and password.";
-        } else if (status === 404) {
-          errorMessage = "User not found. Please check your email or register.";
-        } else if (status === 403) {
-          errorMessage = "Account inactive. Please contact support to reactivate your account.";
-        } else if (err instanceof Error && err.message) {
-          errorMessage = err.message;
-        } else if (typeof status === 'number') {
-          errorMessage = `Request failed (status ${status}). Please try again.`;
-        }
-      } catch (e) {
-        // fallback - keep default message
-      }
-
-      toast.error(errorMessage);
-      setError(errorMessage);
+      const session = await auth.login({ email: email.trim(), password });
+      setSession(session);
+      toast.success("Welcome back to Lynxus Task!");
+      router.replace(PROTECTED_ROUTES.DASHBOARD);
+    } catch (err) {
+      const message = extractErrorMessage(err, "Invalid email or password.");
+      setError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -77,153 +61,163 @@ export default function LoginPage() {
     <Box
       sx={{
         minHeight: "100vh",
-        width: "100vw",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-        position: "fixed",
-        top: 0,
-        left: 0,
-        margin: 0,
-        padding: 2,
+        background: "linear-gradient(135deg, #1e1b4b 0%, #312e81 48%, #5b21b6 100%)",
+        p: { xs: 2, md: 4 },
       }}
     >
-      <Container maxWidth="sm">
+      <Container maxWidth="lg">
         <Paper
           elevation={24}
           sx={{
-            p: 4,
+            overflow: "hidden",
             borderRadius: 4,
-            background: "rgba(255, 255, 255, 0.98)",
-            backdropFilter: "blur(20px)",
+            display: "grid",
+            gridTemplateColumns: { xs: "1fr", md: "1.05fr 1fr" },
           }}
         >
-          <Box sx={{ textAlign: "center", mb: 4 }}>
-            <Box
-              sx={{
-                width: 80,
-                height: 80,
-                margin: "0 auto 16px",
-                background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-                borderRadius: "20px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                boxShadow: "0 8px 32px rgba(102, 126, 234, 0.3)",
-              }}
-            >
-              <LockOutlinedIcon sx={{ fontSize: 40, color: "white" }} />
-            </Box>
-            <Typography
-              variant="h4"
-              sx={{
-                fontWeight: 700,
-                background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-                backgroundClip: "text",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-                mb: 1,
-              }}
-            >
-              Lynxus Task
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Manage projects and tasks effortlessly
-            </Typography>
-          </Box>
-
+          {/* Brand Showcase Panel */}
           <Box
             sx={{
-              mb: 4,
-              p: 3,
-              bgcolor: "rgba(102, 126, 234, 0.05)",
-              borderRadius: 2,
-              border: "1px solid rgba(102, 126, 234, 0.1)",
+              display: { xs: "none", md: "flex" },
+              flexDirection: "column",
+              justifyContent: "space-between",
+              p: 5,
+              color: "#ffffff",
+              background: "linear-gradient(160deg, #4f46e5 0%, #7c3aed 100%)",
             }}
           >
-            <Typography variant="h6" sx={{ mb: 1, fontWeight: 600 }}>
-              Welcome back!
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Sign in to access your projects, manage tasks, and collaborate
-              with your team.
-            </Typography>
-          </Box>
+            <Box>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 4 }}>
+                <Box
+                  sx={{
+                    width: 42,
+                    height: 42,
+                    borderRadius: 2.5,
+                    bgcolor: "rgba(255,255,255,0.2)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontWeight: 800,
+                  }}
+                >
+                  LX
+                </Box>
+                <Typography variant="h6" fontWeight={700}>
+                  Lynxus Task
+                </Typography>
+              </Box>
 
-          {error && (
-            <Alert severity="error" sx={{ mb: 3 }}>
-              {error}
-            </Alert>
-          )}
+              <Typography variant="h3" fontWeight={800} sx={{ mb: 2, lineHeight: 1.2 }}>
+                Ship projects faster with AI clarity.
+              </Typography>
+              <Typography variant="body1" sx={{ opacity: 0.9, mb: 4 }}>
+                Organize collaborative projects, Kanban boards, team assignments, and live AI risk insights in one place.
+              </Typography>
 
-          <Box component="form" onSubmit={handleLogin}>
-            <TextField
-              fullWidth
-              label="Email address"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              sx={{ mb: 2 }}
-              placeholder="you@example.com"
-            />
+              <Box sx={{ display: "flex", flexDirection: "column", gap: 1.75 }}>
+                {[
+                  "Kanban Board & Drag-and-Drop Task Views",
+                  "Built-in Lynxus AI Copilot & Task Breakdown",
+                  "Real-time Project Progress & Team Collaboration",
+                ].map((feature) => (
+                  <Box key={feature} sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
+                    <CheckCircleOutlineIcon fontSize="small" />
+                    <Typography variant="body2" fontWeight={500}>
+                      {feature}
+                    </Typography>
+                  </Box>
+                ))}
+              </Box>
+            </Box>
 
-            <TextField
-              fullWidth
-              label="Password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              sx={{ mb: 3 }}
-              placeholder="••••••••"
-            />
-
-            <Button
-              type="submit"
-              fullWidth
-              variant="contained"
-              size="large"
-              disabled={loading}
-              startIcon={loading ? <CircularProgress size={20} color="inherit" /> : <LoginIcon />}
+            <Box
               sx={{
-                background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-                color: "white",
-                py: 1.5,
-                fontSize: "1rem",
-                fontWeight: 600,
-                textTransform: "none",
-                boxShadow: "0 4px 14px 0 rgba(102, 126, 234, 0.4)",
-                "&:hover": {
-                  background: "linear-gradient(135deg, #5a6fd8 0%, #6a4190 100%)",
-                  boxShadow: "0 6px 20px 0 rgba(102, 126, 234, 0.5)",
-                },
-                "&:disabled": {
-                  background: "rgba(102, 126, 234, 0.5)",
-                },
+                p: 2,
+                borderRadius: 2.5,
+                bgcolor: "rgba(255,255,255,0.14)",
+                display: "flex",
+                alignItems: "center",
+                gap: 1.25,
               }}
             >
-              {loading ? "Signing in..." : "Sign in"}
-            </Button>
+              <AutoAwesomeIcon fontSize="small" />
+              <Typography variant="caption">
+                Powered by SOLID Clean Architecture & Lynxus AI Engine
+              </Typography>
+            </Box>
+          </Box>
 
-            <Box sx={{ mt: 3, textAlign: "center" }}>
-              <Typography variant="body2" color="text.secondary">
+          {/* Login Form */}
+          <Box sx={{ p: { xs: 3.5, sm: 5 }, bgcolor: "#ffffff" }}>
+            <Typography variant="h4" fontWeight={800} sx={{ mb: 0.75 }}>
+              Sign in
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 3.5 }}>
+              Enter your workspace credentials to continue.
+            </Typography>
+
+            {error && (
+              <Alert severity="error" sx={{ mb: 2.5 }}>
+                {error}
+              </Alert>
+            )}
+
+            <Box component="form" onSubmit={handleLogin} sx={{ display: "flex", flexDirection: "column", gap: 2.25 }}>
+              <TextField
+                fullWidth
+                label="Email address"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                placeholder="you@lynxus.com"
+                disabled={loading}
+              />
+
+              <TextField
+                fullWidth
+                label="Password"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                placeholder="••••••••"
+                disabled={loading}
+                InputProps={{
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        edge="end"
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                      >
+                        {showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                }}
+              />
+
+              <Button
+                type="submit"
+                fullWidth
+                variant="contained"
+                size="large"
+                disabled={loading}
+                startIcon={loading ? <CircularProgress size={18} color="inherit" /> : <LoginIcon />}
+                sx={{ py: 1.4, mt: 0.5 }}
+              >
+                {loading ? "Signing in..." : "Sign in"}
+              </Button>
+
+              <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mt: 1 }}>
                 Don&apos;t have an account?{" "}
-                <Link href="/register" passHref legacyBehavior>
-                  <MuiLink
-                    sx={{
-                      color: "#667eea",
-                      fontWeight: 600,
-                      textDecoration: "none",
-                      "&:hover": {
-                        textDecoration: "underline",
-                      },
-                    }}
-                  >
-                    Sign up
-                  </MuiLink>
-                </Link>
+                <MuiLink component={Link} href="/register" fontWeight={700} underline="hover">
+                  Create an account
+                </MuiLink>
               </Typography>
             </Box>
           </Box>

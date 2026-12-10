@@ -1,188 +1,202 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import React, { useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import {
   AppBar,
-  Toolbar,
-  Typography,
-  Box,
-  IconButton,
   Avatar,
+  Box,
+  Breadcrumbs,
+  Button,
+  Divider,
+  IconButton,
+  Link as MuiLink,
+  ListItemIcon,
   Menu,
   MenuItem,
-  Divider,
-  ListItemIcon,
-  Breadcrumbs,
-  Link,
+  Toolbar,
+  Typography,
 } from "@mui/material";
+import MenuIcon from "@mui/icons-material/Menu";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import PersonIcon from "@mui/icons-material/Person";
-import SettingsIcon from "@mui/icons-material/Settings";
 import LogoutIcon from "@mui/icons-material/Logout";
+import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
+import { ROUTE_TITLES } from "@/routes/appRoutes";
+import { PROTECTED_ROUTES } from "@/routes/appPrivateRoutes";
+import { useAuth } from "@/providers/AuthProvider";
+import { getInitials } from "@/domain/formatters";
 
-const routeNames: Record<string, string> = {
-  "/": "Home",
-  "/project": "Projects",
-  "/user": "Users",
-  // agregar más rutas si hace falta
-};
+interface NavbarComponentProps {
+  onOpenMobileMenu?: () => void;
+  onOpenAI?: () => void;
+}
 
-export default function NavbarComponent() {
+export default function NavbarComponent({
+  onOpenMobileMenu,
+  onOpenAI,
+}: NavbarComponentProps) {
   const router = useRouter();
   const pathname = usePathname() || "/";
+  const { user, logout } = useAuth();
+
   const parts = pathname.split("/").filter(Boolean);
-  const pageKey = parts.length ? `/${parts[0]}` : "/";
-  const pageTitle = routeNames[pageKey] ?? (parts.length ? parts[0].charAt(0).toUpperCase() + parts[0].slice(1) : "Home");
+  const pageKey = parts.length ? `/${parts[0]}` : "/dashboard";
+  const pageTitle =
+    ROUTE_TITLES[pageKey] ??
+    (parts.length ? parts[0].charAt(0).toUpperCase() + parts[0].slice(1) : "Dashboard");
 
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
-  const open = Boolean(anchorEl);
+  const menuOpen = Boolean(anchorEl);
 
-  const handleClick = (event: React.MouseEvent<HTMLElement>) => {
-    setAnchorEl(event.currentTarget);
-  };
-
-  const handleClose = () => {
-    setAnchorEl(null);
-  };
-
-  const handleLogout = () => {
-    handleClose();
-    try {
-      localStorage.removeItem("access_token");
-      localStorage.removeItem("user");
-      localStorage.removeItem("refresh_token");
-    } catch (e) {
-      console.error("logout: storage clear failed", e);
-    }
-    router.replace("/login");
-  };
-
-  const [userName, setUserName] = useState("User");
-  const [userEmail, setUserEmail] = useState("");
-  const [userInitials, setUserInitials] = useState("U");
-
-  useEffect(() => {
-    try {
-      const userStr = localStorage.getItem("user");
-      if (userStr) {
-        const user = JSON.parse(userStr);
-        setUserName(user.name || user.email || "User");
-        setUserEmail(user.email || "");
-        const nameParts = (user.name || user.email || "User").split(" ");
-        const initials =
-          nameParts.length > 1
-            ? nameParts[0][0] + nameParts[1][0]
-            : nameParts[0].substring(0, 2);
-        setUserInitials(initials.toUpperCase());
-      }
-    } catch (e) {
-      console.error("Error loading user data", e);
-    }
-  }, []);
+  const displayName = user?.name || user?.email || "Workspace User";
+  const displayEmail = user?.email || "";
+  const initials = getInitials(user?.name, user?.email);
 
   return (
     <AppBar
       position="sticky"
       elevation={0}
       sx={{
-        bgcolor: "white",
+        bgcolor: "rgba(255, 255, 255, 0.9)",
+        backdropFilter: "blur(10px)",
         borderBottom: "1px solid",
         borderColor: "divider",
         color: "text.primary",
       }}
     >
-      <Toolbar sx={{ justifyContent: "space-between" }}>
-        <Box>
-          <Typography variant="h5" sx={{ fontWeight: 600, mb: 0.5 }}>
-            {pageTitle}
-          </Typography>
-          <Breadcrumbs separator="/" sx={{ fontSize: "0.875rem" }}>
-            <Link underline="hover" color="text.secondary" href="#">
-              Home
-            </Link>
-            <Typography color="text.primary" sx={{ fontSize: "0.875rem" }}>
+      <Toolbar sx={{ justifyContent: "space-between", minHeight: 68, px: { xs: 2, sm: 3 } }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+          <IconButton
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation menu"
+            sx={{ display: { xs: "inline-flex", md: "none" } }}
+          >
+            <MenuIcon />
+          </IconButton>
+
+          <Box>
+            <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
               {pageTitle}
             </Typography>
-          </Breadcrumbs>
+            <Breadcrumbs separator="/" sx={{ fontSize: "0.78rem" }}>
+              <MuiLink
+                component={Link}
+                href={PROTECTED_ROUTES.DASHBOARD}
+                underline="hover"
+                color="text.secondary"
+              >
+                Home
+              </MuiLink>
+              <Typography color="text.primary" sx={{ fontSize: "0.78rem", fontWeight: 500 }}>
+                {pageTitle}
+              </Typography>
+            </Breadcrumbs>
+          </Box>
         </Box>
 
-        <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-          <IconButton
-            onClick={handleClick}
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<AutoAwesomeIcon sx={{ fontSize: 18 }} />}
+            onClick={onOpenAI}
+            sx={{
+              borderColor: "rgba(99, 102, 241, 0.35)",
+              color: "primary.dark",
+              bgcolor: "rgba(99, 102, 241, 0.06)",
+              "&:hover": {
+                borderColor: "primary.main",
+                bgcolor: "rgba(99, 102, 241, 0.12)",
+              },
+            }}
+          >
+            <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+              Lynxus AI
+            </Box>
+            <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>
+              AI
+            </Box>
+          </Button>
+
+          <Button
+            onClick={(e) => setAnchorEl(e.currentTarget)}
             sx={{
               display: "flex",
               alignItems: "center",
-              gap: 1.5,
-              px: 2,
-              py: 1,
-              borderRadius: 2,
-              "&:hover": {
-                bgcolor: "action.hover",
-              },
+              gap: 1.25,
+              px: 1.25,
+              py: 0.75,
+              borderRadius: 2.5,
+              color: "text.primary",
+              "&:hover": { bgcolor: "action.hover" },
             }}
           >
             <Avatar
               sx={{
-                width: 36,
-                height: 36,
-                background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-                fontSize: "0.875rem",
+                width: 34,
+                height: 34,
+                background: "linear-gradient(135deg, #6366f1 0%, #7c3aed 100%)",
+                fontSize: "0.8rem",
+                fontWeight: 700,
               }}
             >
-              {userInitials}
+              {initials}
             </Avatar>
             <Box sx={{ textAlign: "left", display: { xs: "none", sm: "block" } }}>
               <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.2 }}>
-                {userName}
+                {displayName}
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.2 }}>
-                Admin
-              </Typography>
+              {displayEmail && (
+                <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.2 }}>
+                  {displayEmail}
+                </Typography>
+              )}
             </Box>
-          </IconButton>
+            <KeyboardArrowDownIcon fontSize="small" color="action" />
+          </Button>
 
           <Menu
             anchorEl={anchorEl}
-            open={open}
-            onClose={handleClose}
-            onClick={handleClose}
+            open={menuOpen}
+            onClose={() => setAnchorEl(null)}
+            onClick={() => setAnchorEl(null)}
             PaperProps={{
               elevation: 8,
-              sx: {
-                minWidth: 220,
-                mt: 1.5,
-                borderRadius: 2,
-              },
+              sx: { minWidth: 220, mt: 1, borderRadius: 2.5 },
             }}
             transformOrigin={{ horizontal: "right", vertical: "top" }}
             anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
           >
             <Box sx={{ px: 2, py: 1.5, borderBottom: "1px solid", borderColor: "divider" }}>
-              <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                {userName}
+              <Typography variant="body2" fontWeight={700}>
+                {displayName}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
-                {userEmail}
-              </Typography>
+              {displayEmail && (
+                <Typography variant="caption" color="text.secondary">
+                  {displayEmail}
+                </Typography>
+              )}
             </Box>
 
-            <MenuItem onClick={() => router.push("/profile")}>
+            <MenuItem onClick={() => router.push(PROTECTED_ROUTES.PROFILE)}>
               <ListItemIcon>
                 <PersonIcon fontSize="small" />
               </ListItemIcon>
               My Profile
             </MenuItem>
 
-            <MenuItem onClick={() => router.push("/settings")}>
+            <MenuItem onClick={() => router.push(PROTECTED_ROUTES.AI)}>
               <ListItemIcon>
-                <SettingsIcon fontSize="small" />
+                <AutoAwesomeIcon fontSize="small" color="primary" />
               </ListItemIcon>
-              Settings
+              AI Insights
             </MenuItem>
 
             <Divider />
 
-            <MenuItem onClick={handleLogout} sx={{ color: "error.main" }}>
+            <MenuItem onClick={logout} sx={{ color: "error.main" }}>
               <ListItemIcon>
                 <LogoutIcon fontSize="small" sx={{ color: "error.main" }} />
               </ListItemIcon>

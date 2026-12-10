@@ -1,14 +1,13 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import PaginationUniversal from "../universalComponents/paginationUniversalComponents/paginationUniversal";
-import UserDetail from "./userDetail";
-import * as userService from "./userService/userService";
 import {
+  Avatar,
   Box,
+  Chip,
+  CircularProgress,
   Container,
-  Typography,
-  TextField,
+  InputAdornment,
   Paper,
   Table,
   TableBody,
@@ -16,86 +15,82 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Chip,
-  Avatar,
-  CircularProgress,
-  InputAdornment,
-  Breadcrumbs,
-  Link,
+  TextField,
+  Typography,
 } from "@mui/material";
 import PersonIcon from "@mui/icons-material/Person";
 import SearchIcon from "@mui/icons-material/Search";
+import { toast } from "react-toastify";
+import { useServices } from "@/core/di/ServiceProvider";
+import type { User } from "@/domain/types";
+import { extractErrorMessage, formatDate, getInitials } from "@/domain/formatters";
+import { PROTECTED_ROUTES } from "@/routes/appPrivateRoutes";
+import { PageHeader } from "@/shared/components/PageHeader";
+import { EmptyState } from "@/shared/components/EmptyState";
+import { PaginationBar } from "@/shared/components/PaginationBar";
+import UserDetail from "./userDetail";
 
 export default function UserList() {
-  const [users, setUsers] = useState<userService.UserItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { users: userRepo } = useServices();
+
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
-  const [reloadKey, setReloadKey] = useState(0);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [open, setOpen] = useState(false);
-  
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
-  const pageSize = 5;
+  const pageSize = 6;
 
   useEffect(() => {
-    let mounted = true;
-    React.startTransition(() => setLoading(true));
-    (async () => {
+    let active = true;
+    const timer = setTimeout(async () => {
+      setLoading(true);
       try {
-        const res = await userService.listUsers({ q: query, page: currentPage, page_size: pageSize });
-        if (!mounted) return;
-        React.startTransition(() => {
-          setUsers(res.items);
-          setTotalItems(res.total || 0);
-        });
+        const res = await userRepo.list({ query, page: currentPage, pageSize });
+        if (!active) return;
+        setUsers(res.items);
+        setTotalItems(res.total);
       } catch (err) {
-        console.error("❌ listUsers error:", err);
-        if (mounted) React.startTransition(() => {
-          setUsers([]);
-          setTotalItems(0);
-        });
+        if (!active) return;
+        toast.error(extractErrorMessage(err, "Could not load users."));
+        setUsers([]);
+        setTotalItems(0);
       } finally {
-        if (mounted) React.startTransition(() => setLoading(false));
+        if (active) setLoading(false);
       }
-    })();
-    return () => { mounted = false; };
-  }, [query, currentPage, reloadKey]);
+    }, 180);
 
-  // Reset page when search query changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [query]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [userRepo, query, currentPage]);
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Breadcrumbs sx={{ mb: 3 }}>
-        <Link underline="hover" color="inherit" href="#">
-          Home
-        </Link>
-        <Typography color="text.primary">Users</Typography>
-      </Breadcrumbs>
+      <PageHeader
+        title="Team Members"
+        subtitle={loading ? "Loading team..." : `${totalItems} registered member${totalItems !== 1 ? "s" : ""}`}
+        breadcrumbs={[
+          { label: "Dashboard", href: PROTECTED_ROUTES.DASHBOARD },
+          { label: "Team" },
+        ]}
+      />
 
-      <Box sx={{ mb: 4 }}>
-        <Typography variant="h4" sx={{ fontWeight: 600, mb: 1 }}>
-          Users
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          {loading ? "Loading..." : `${totalItems} user${totalItems !== 1 ? "s" : ""}`}
-        </Typography>
-      </Box>
-
-      <Paper sx={{ mb: 3, p: 2 }}>
+      <Paper elevation={0} sx={{ mb: 3, p: 2, border: "1px solid #e2e8f0" }}>
         <TextField
           fullWidth
-          placeholder="Search users..."
+          size="small"
+          placeholder="Search team members by name or email..."
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setCurrentPage(1);
+          }}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
-                <SearchIcon />
+                <SearchIcon color="action" />
               </InputAdornment>
             ),
           }}
@@ -107,69 +102,55 @@ export default function UserList() {
           <CircularProgress />
         </Box>
       ) : users.length === 0 ? (
-        <Paper sx={{ p: 8, textAlign: "center" }}>
-          <PersonIcon sx={{ fontSize: 48, color: "text.secondary", mb: 2 }} />
-          <Typography variant="h6" sx={{ mb: 1 }}>
-            No registered users
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Users are created through the registration form
-          </Typography>
-        </Paper>
+        <EmptyState
+          icon={<PersonIcon />}
+          title="No team members found"
+          description={
+            query
+              ? "Try a different name or email query."
+              : "Users appear here once they register in Lynxus Task."
+          }
+        />
       ) : (
         <>
-          <TableContainer component={Paper} sx={{ mb: 3 }}>
+          <TableContainer component={Paper} elevation={0} sx={{ border: "1px solid #e2e8f0" }}>
             <Table>
               <TableHead>
-                <TableRow sx={{ bgcolor: "grey.50" }}>
-                  <TableCell sx={{ fontWeight: 600 }}>User</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Status</TableCell>
-                  <TableCell sx={{ fontWeight: 600 }}>Registered</TableCell>
+                <TableRow>
+                  <TableCell>Member</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell>Registered</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
-                {users.map((user) => {
-                  const isActive = Boolean(user.is_active);
-                  const registrationDate = user.created_at
-                    ? new Date(user.created_at).toLocaleDateString("en-US", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                      })
-                    : "-";
-
+                {users.map((member) => {
+                  const isActive = member.is_active !== false;
                   return (
                     <TableRow
-                      key={user.id}
+                      key={member.id}
                       hover
-                      onClick={() => {
-                        setSelectedId(user.id);
-                        setOpen(true);
-                      }}
-                      sx={{
-                        cursor: "pointer",
-                        "&:hover": {
-                          bgcolor: "action.hover",
-                        },
-                      }}
+                      onClick={() => setSelectedId(member.id)}
+                      sx={{ cursor: "pointer" }}
                     >
                       <TableCell>
-                        <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1.75 }}>
                           <Avatar
                             sx={{
-                              background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                              background: "linear-gradient(135deg, #6366f1 0%, #7c3aed 100%)",
                               width: 40,
                               height: 40,
+                              fontWeight: 700,
+                              fontSize: "0.875rem",
                             }}
                           >
-                            {user.name?.charAt(0)?.toUpperCase() || "U"}
+                            {getInitials(member.name, member.email)}
                           </Avatar>
                           <Box>
-                            <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                              {user.name}
+                            <Typography variant="body1" fontWeight={600}>
+                              {member.name || "Unnamed User"}
                             </Typography>
                             <Typography variant="body2" color="text.secondary">
-                              {user.email}
+                              {member.email}
                             </Typography>
                           </Box>
                         </Box>
@@ -181,7 +162,11 @@ export default function UserList() {
                           size="small"
                         />
                       </TableCell>
-                      <TableCell>{registrationDate}</TableCell>
+                      <TableCell>
+                        <Typography variant="body2" color="text.secondary">
+                          {formatDate(member.created_at)}
+                        </Typography>
+                      </TableCell>
                     </TableRow>
                   );
                 })}
@@ -189,9 +174,8 @@ export default function UserList() {
             </Table>
           </TableContainer>
 
-          <PaginationUniversal
+          <PaginationBar
             currentPage={currentPage}
-            totalPages={Math.ceil(totalItems / pageSize)}
             totalItems={totalItems}
             pageSize={pageSize}
             onPageChange={setCurrentPage}
@@ -202,11 +186,8 @@ export default function UserList() {
 
       <UserDetail
         userId={selectedId}
-        open={open}
-        onClose={() => {
-          setOpen(false);
-          setSelectedId(null);
-        }}
+        open={selectedId !== null}
+        onClose={() => setSelectedId(null)}
       />
     </Container>
   );
